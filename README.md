@@ -65,7 +65,17 @@ instantanément, sans relancer l'analyse.
 
 ---
 
-## Installation
+## Démarrage le plus simple
+
+**Double-cliquez `Lancer Orpailleur.command`** (macOS, Linux) ou
+**`Lancer Orpailleur.bat`** (Windows).
+
+Le premier lancement installe l'environnement Python et les dépendances Node —
+comptez une à deux minutes — puis ouvre la carte dans le navigateur. Les fois
+suivantes, le démarrage est immédiat. Laissez la fenêtre du terminal ouverte
+tant que vous utilisez la carte ; la fermer arrête le serveur.
+
+## Installation manuelle
 
 ```bash
 # Moteur d'analyse (Python 3.9+)
