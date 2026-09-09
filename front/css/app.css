@@ -305,3 +305,82 @@ input[type=range]::-moz-range-thumb {
   .panneau { width: 280px; }
   .panneau--droite { display: none; }
 }
+
+/* ------------------------------------------------- analyse depuis la carte */
+
+.bouton {
+  width: 100%;
+  padding: 8px 10px;
+  color: var(--texte);
+  background: #1b212b;
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.bouton:hover { border-color: var(--accent); }
+.bouton:disabled { opacity: 0.45; cursor: default; border-color: var(--bord); }
+
+.bouton--principal {
+  color: #12161d;
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.bouton--principal:hover { background: #e6c15e; }
+
+.bouton--discret { font-size: 11.5px; padding: 6px 10px; }
+
+.boutons { display: flex; gap: 8px; margin-top: 10px; }
+.boutons .bouton { flex: 1; }
+
+#zone-choisie, #avancement { margin-top: 12px; }
+
+.avancement__etat { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 12.5px; }
+
+.pulsation {
+  width: 8px; height: 8px; flex: none;
+  background: var(--accent);
+  border-radius: 50%;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+#avancement-journal {
+  max-height: 150px;
+  margin: 0 0 10px;
+  padding: 8px;
+  overflow-y: auto;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--texte-doux);
+  background: #10141b;
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Rectangle de selection */
+#selection {
+  position: absolute;
+  border: 1.5px dashed var(--accent);
+  background: rgba(216, 179, 74, 0.12);
+  pointer-events: none;
+  z-index: 850;
+}
+body.mode-selection #carte { cursor: crosshair; }
+body.mode-selection .leaflet-grab { cursor: crosshair; }
+
+/* Gites sur la carte */
+.gite-icone {
+  width: 11px; height: 11px;
+  border: 1.5px solid #12161d;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+.gite-icone--or { background: var(--accent); }
+.gite-icone--autre { background: #6d7d92; }
+.gite-icone--mine { border-radius: 2px; }

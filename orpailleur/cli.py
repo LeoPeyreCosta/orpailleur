@@ -159,6 +159,10 @@ def _analyse(cfg: Config, args) -> int:
     if args.rapport:
         export.write_report(args.rapport, segments)
 
+    # Couche des gites, a cote du fichier principal : la carte la charge seule.
+    chemin_occ = Path(args.sortie).with_name(Path(args.sortie).stem + "-gites.geojson")
+    export.write_occurrences(chemin_occ, result["occurrences"], result["projected_crs"])
+
     best = sorted(segments, key=lambda s: -s.metrics.get("score", 0.0))[:5]
     print(f"\n{len(segments)} troncons analyses. Meilleures cibles :\n")
     for rank, seg in enumerate(best, 1):

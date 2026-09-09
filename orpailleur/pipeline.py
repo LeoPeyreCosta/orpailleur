@@ -135,6 +135,7 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         "n_segments_total": len(segments),
         "n_formations": len(formations),
         "n_faults": len(faults),
+        "occurrences": occurrences,
         "n_occurrences": len(occurrences),
         "n_occurrences_or": occurrences.nb_aurifere,
         "projected_crs": projected,

@@ -154,6 +154,8 @@ def run() -> int:
     out = Path(__file__).resolve().parent.parent / "front" / "data" / "demo.geojson"
     export.write(out, segments, result["projected_crs"], cfg.weights, bbox=bbox,
                  threshold=float(cfg.get("scoring.target_threshold", 0.55)))
+    export.write_occurrences(out.with_name("demo-gites.geojson"),
+                             result["occurrences"], result["projected_crs"])
 
     ordered = sorted(segments, key=lambda s: -s.metrics["score"])
     print(f"\n{len(segments)} troncons analyses\n")

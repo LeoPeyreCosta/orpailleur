@@ -22,9 +22,34 @@
   </header>
 
   <section>
+    <h2>Nouvelle analyse</h2>
+    <button id="tracer-zone" class="bouton">Sélectionner une zone sur la carte</button>
+    <div id="zone-choisie" hidden>
+      <p class="note" id="zone-resume">—</p>
+      <label class="curseur">
+        <span>Finesse des tronçons <b id="valeur-finesse">200 m</b></span>
+        <input type="range" id="finesse" min="100" max="500" step="50" value="200">
+      </label>
+      <div class="boutons">
+        <button id="lancer-analyse" class="bouton bouton--principal">Lancer l'analyse</button>
+        <button id="annuler-zone" class="bouton bouton--discret">Annuler</button>
+      </div>
+    </div>
+    <div id="avancement" hidden>
+      <p class="avancement__etat"><span class="pulsation"></span> <b id="avancement-titre">Analyse en cours…</b></p>
+      <pre id="avancement-journal"></pre>
+      <button id="interrompre" class="bouton bouton--discret">Interrompre</button>
+    </div>
+  </section>
+
+  <section>
     <h2>Jeu de données</h2>
     <select id="jeu-donnees"></select>
     <p class="note" id="resume-donnees">—</p>
+    <label class="bascule">
+      <input type="checkbox" id="afficher-gites" checked>
+      <span>Gîtes et anciennes mines</span>
+    </label>
   </section>
 
   <section>

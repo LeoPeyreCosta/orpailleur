@@ -17,6 +17,11 @@ const ETAT = {
   fondPrincipal: null,
   fondCompare: null,
   positionPoignee: 0.5,
+  gites: null,          // L.layerGroup des occurrences
+  emprise: null,        // emprise selectionnee, [minLon, minLat, maxLon, maxLat]
+  apercuEmprise: null,  // rectangle Leaflet de l'emprise retenue
+  travail: null,        // identifiant de l'analyse en cours
+  sondage: null,        // minuterie d'interrogation
 };
 
 /* ------------------------------------------------------------------ carte -- */
@@ -265,6 +270,225 @@ function construireCurseurs() {
   });
 }
 
+/* ---------------------------------------------------------------- gites -- */
+
+function iconeGite(props) {
+  const classes = ['gite-icone',
+    props.aurifere ? 'gite-icone--or' : 'gite-icone--autre',
+    props.genre === 'mine' ? 'gite-icone--mine' : ''].join(' ');
+  return L.divIcon({ className: '', html: `<span class="${classes}"></span>`, iconSize: [11, 11] });
+}
+
+async function chargerGites(nom) {
+  if (ETAT.gites) { carte.removeLayer(ETAT.gites); ETAT.gites = null; }
+  if (!nom) return;
+
+  let donnees;
+  try {
+    const reponse = await fetch(`data/${nom}`);
+    if (!reponse.ok) return;          // absence de gites : cas normal
+    donnees = await reponse.json();
+  } catch (erreur) {
+    return;
+  }
+
+  ETAT.gites = L.layerGroup(donnees.features.map((f) => {
+    const [lon, lat] = f.geometry.coordinates;
+    const p = f.properties;
+    const detail = (p.detail || '').split(' | ')
+      .map((m) => `<div>${m}</div>`).join('');
+    return L.marker([lat, lon], { icon: iconeGite(p), riseOnHover: true })
+      .bindPopup(`<div class="popup">
+          <h3>${p.nom}</h3>
+          <p class="popup__rive">${p.genre === 'mine' ? 'Ancienne mine' : 'Gîte recensé'}${p.aurifere ? ' — <b>aurifère</b>' : ''}</p>
+          <div class="popup__faits" style="grid-template-columns:1fr">${detail}</div>
+        </div>`);
+  }));
+
+  if (document.getElementById('afficher-gites').checked) ETAT.gites.addTo(carte);
+}
+
+/* --------------------------------------------- selection d'une emprise -- */
+
+function activerSelection(actif) {
+  document.body.classList.toggle('mode-selection', actif);
+  if (actif) {
+    carte.dragging.disable();
+    carte.doubleClickZoom.disable();
+  } else {
+    carte.dragging.enable();
+    carte.doubleClickZoom.enable();
+  }
+}
+
+function brancherSelection() {
+  const conteneur = carte.getContainer();
+  let depart = null;
+  let boite = null;
+
+  const positionner = (a, b) => {
+    const gauche = Math.min(a.x, b.x);
+    const haut = Math.min(a.y, b.y);
+    Object.assign(boite.style, {
+      left: `${gauche}px`, top: `${haut}px`,
+      width: `${Math.abs(a.x - b.x)}px`, height: `${Math.abs(a.y - b.y)}px`,
+    });
+  };
+
+  conteneur.addEventListener('mousedown', (event) => {
+    if (!document.body.classList.contains('mode-selection') || event.button !== 0) return;
+    depart = carte.mouseEventToContainerPoint(event);
+    boite = document.createElement('div');
+    boite.id = 'selection';
+    conteneur.appendChild(boite);
+    positionner(depart, depart);
+    event.preventDefault();
+  });
+
+  conteneur.addEventListener('mousemove', (event) => {
+    if (!depart || !boite) return;
+    positionner(depart, carte.mouseEventToContainerPoint(event));
+  });
+
+  const terminer = (event) => {
+    if (!depart || !boite) return;
+    const fin = carte.mouseEventToContainerPoint(event);
+    boite.remove();
+    boite = null;
+
+    const trop_petit = Math.abs(fin.x - depart.x) < 12 || Math.abs(fin.y - depart.y) < 12;
+    const a = carte.containerPointToLatLng(depart);
+    const b = carte.containerPointToLatLng(fin);
+    depart = null;
+    activerSelection(false);
+    if (trop_petit) return;
+
+    retenirEmprise([
+      Math.min(a.lng, b.lng), Math.min(a.lat, b.lat),
+      Math.max(a.lng, b.lng), Math.max(a.lat, b.lat),
+    ]);
+  };
+  conteneur.addEventListener('mouseup', terminer);
+  conteneur.addEventListener('mouseleave', () => {
+    if (boite) { boite.remove(); boite = null; depart = null; activerSelection(false); }
+  });
+}
+
+const SPAN_MAX = 0.35;   // doit rester aligne sur la limite du serveur
+
+function retenirEmprise(emprise) {
+  ETAT.emprise = emprise;
+  const [minLon, minLat, maxLon, maxLat] = emprise;
+
+  if (ETAT.apercuEmprise) carte.removeLayer(ETAT.apercuEmprise);
+  ETAT.apercuEmprise = L.rectangle([[minLat, minLon], [maxLat, maxLon]], {
+    color: '#d8b34a', weight: 1.5, dashArray: '5 4', fillOpacity: 0.06,
+  }).addTo(carte);
+
+  // Approximation suffisante a ces latitudes pour annoncer un ordre de grandeur.
+  const largeurKm = (maxLon - minLon) * 111 * Math.cos((minLat + maxLat) / 2 * Math.PI / 180);
+  const hauteurKm = (maxLat - minLat) * 111;
+  const trop_grand = (maxLon - minLon) > SPAN_MAX || (maxLat - minLat) > SPAN_MAX;
+
+  document.getElementById('zone-choisie').hidden = false;
+  document.getElementById('lancer-analyse').disabled = trop_grand;
+  document.getElementById('zone-resume').innerHTML = trop_grand
+    ? `<span class="erreur">Zone trop vaste</span> (${largeurKm.toFixed(0)} × ${hauteurKm.toFixed(0)} km).
+       Maximum ${SPAN_MAX}° de côté, soit environ 27 km.`
+    : `${largeurKm.toFixed(1)} × ${hauteurKm.toFixed(1)} km — comptez environ
+       ${estimerDuree(largeurKm * hauteurKm)}.`;
+}
+
+function estimerDuree(surfaceKm2) {
+  // Le profil altimetrique domine le temps de calcul, et croit avec le lineaire
+  // du reseau, lui-meme proportionnel a la surface.
+  const minutes = Math.max(1, Math.round(surfaceKm2 / 12));
+  return minutes < 2 ? 'une minute' : `${minutes} minutes`;
+}
+
+function oublierEmprise() {
+  ETAT.emprise = null;
+  if (ETAT.apercuEmprise) { carte.removeLayer(ETAT.apercuEmprise); ETAT.apercuEmprise = null; }
+  document.getElementById('zone-choisie').hidden = true;
+}
+
+/* ------------------------------------------------------- suivi du travail -- */
+
+async function lancerAnalyse() {
+  if (!ETAT.emprise) return;
+  const corps = {
+    emprise: ETAT.emprise,
+    longueurTroncon: Number(document.getElementById('finesse').value),
+  };
+
+  let reponse;
+  try {
+    reponse = await fetch('api/analyses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(corps),
+    });
+  } catch (erreur) {
+    return afficherEchec("Serveur injoignable. L'analyse depuis la carte exige « npm start ».");
+  }
+
+  const donnees = await reponse.json().catch(() => ({}));
+  if (!reponse.ok) return afficherEchec(donnees.erreur || `Refus du serveur (${reponse.status}).`);
+
+  ETAT.travail = donnees.id;
+  document.getElementById('zone-choisie').hidden = true;
+  document.getElementById('avancement').hidden = false;
+  document.getElementById('tracer-zone').disabled = true;
+  document.getElementById('avancement-titre').textContent = 'Analyse en cours…';
+  document.getElementById('avancement-journal').textContent = '';
+  ETAT.sondage = setInterval(interrogerTravail, 2000);
+  interrogerTravail();
+}
+
+async function interrogerTravail() {
+  if (!ETAT.travail) return;
+  let etat;
+  try {
+    const reponse = await fetch(`api/analyses/${ETAT.travail}`);
+    if (!reponse.ok) throw new Error(`suivi indisponible (${reponse.status})`);
+    etat = await reponse.json();
+  } catch (erreur) {
+    return terminerTravail(`Suivi perdu : ${erreur.message}`);
+  }
+
+  const journal = document.getElementById('avancement-journal');
+  journal.textContent = etat.journal.join('\n');
+  journal.scrollTop = journal.scrollHeight;
+  document.getElementById('avancement-titre').textContent = `Analyse en cours… ${etat.duree} s`;
+
+  if (etat.etat === 'termine') {
+    terminerTravail(null);
+    await rafraichirListeJeux(etat.fichier);
+    await chargerJeu(etat.fichier).catch(signalerErreur);
+    await chargerGites(etat.gites);
+    oublierEmprise();
+  } else if (etat.etat === 'echec' || etat.etat === 'annule') {
+    terminerTravail(etat.etat === 'annule' ? 'Analyse interrompue.' : "L'analyse a echoue, voir le journal.");
+  }
+}
+
+function terminerTravail(message) {
+  clearInterval(ETAT.sondage);
+  ETAT.sondage = null;
+  ETAT.travail = null;
+  document.getElementById('tracer-zone').disabled = false;
+  if (message) {
+    document.getElementById('avancement-titre').textContent = message;
+    document.querySelector('.pulsation').style.animation = 'none';
+  } else {
+    document.getElementById('avancement').hidden = true;
+  }
+}
+
+function afficherEchec(message) {
+  document.getElementById('zone-resume').innerHTML = `<span class="erreur">${message}</span>`;
+}
+
 /* ------------------------------------------------------------ chargement -- */
 
 async function chargerJeu(nom) {
@@ -294,9 +518,12 @@ async function chargerJeu(nom) {
   construireCurseurs();
   recalculer();
   carte.fitBounds(ETAT.couche.getBounds(), { padding: [40, 40] });
+
+  // Couche de gites associee, par convention de nommage.
+  await chargerGites(nom.replace(/\.geojson$/, '-gites.geojson'));
 }
 
-async function listerJeux() {
+async function rafraichirListeJeux(selection) {
   const select = document.getElementById('jeu-donnees');
   let fichiers = [];
   try {
@@ -308,8 +535,8 @@ async function listerJeux() {
   if (!fichiers.length) fichiers = ['demo.geojson'];
 
   select.innerHTML = fichiers.map((f) => `<option value="${f}">${f}</option>`).join('');
-  select.addEventListener('change', () => chargerJeu(select.value).catch(signalerErreur));
-  return fichiers[0];
+  if (selection && fichiers.includes(selection)) select.value = selection;
+  return select.value || fichiers[0];
 }
 
 function signalerErreur(erreur) {
@@ -355,7 +582,33 @@ async function demarrer() {
     setTimeout(() => { carte.invalidateSize(); majPoignee(); }, 220);
   });
 
-  const premier = await listerJeux();
+  brancherSelection();
+
+  document.getElementById('tracer-zone').addEventListener('click', () => {
+    oublierEmprise();
+    activerSelection(true);
+  });
+  document.getElementById('annuler-zone').addEventListener('click', oublierEmprise);
+  document.getElementById('lancer-analyse').addEventListener('click', lancerAnalyse);
+  document.getElementById('interrompre').addEventListener('click', async () => {
+    if (ETAT.travail) await fetch(`api/analyses/${ETAT.travail}`, { method: 'DELETE' }).catch(() => {});
+  });
+
+  const finesse = document.getElementById('finesse');
+  finesse.addEventListener('input', () => {
+    document.getElementById('valeur-finesse').textContent = `${finesse.value} m`;
+  });
+
+  document.getElementById('afficher-gites').addEventListener('change', (e) => {
+    if (!ETAT.gites) return;
+    if (e.target.checked) ETAT.gites.addTo(carte);
+    else carte.removeLayer(ETAT.gites);
+  });
+
+  const select = document.getElementById('jeu-donnees');
+  select.addEventListener('change', () => chargerJeu(select.value).catch(signalerErreur));
+
+  const premier = await rafraichirListeJeux();
   await chargerJeu(premier).catch(signalerErreur);
 }
 

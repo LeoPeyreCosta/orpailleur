@@ -64,6 +64,49 @@ def write(path: str | Path, segments, projected_crs: str, weights: dict[str, flo
     return out
 
 
+def write_occurrences(path: str | Path, occurrences, projected_crs: str,
+                      geographic_crs: str = "EPSG:4326") -> Path | None:
+    """Exporte gites et anciennes mines comme couche cartographique.
+
+    Les afficher change la lecture d'une cible : on ne voit plus seulement un
+    troncon bien note, on voit d'ou vient la note.
+    """
+    if not len(occurrences):
+        return None
+
+    features = []
+    for geom, klass, etiquette in zip(occurrences.geometries, occurrences.classes,
+                                      occurrences.etiquettes):
+        # Les emprises sont parfois minuscules a l'echelle de la carte : on
+        # positionne un point representatif, toujours a l'interieur de l'objet.
+        point = geom if geom.geom_type == "Point" else geom.representative_point()
+        features.append(feature(reproject(point, projected_crs, geographic_crs), {
+            "classe": klass,
+            "aurifere": klass.endswith("_or"),
+            "genre": "mine" if klass.startswith("mine") else "gite",
+            "detail": etiquette,
+            "nom": _nom_depuis(etiquette),
+        }))
+
+    out = write_geojson(path, features, metadata={
+        "genere_par": "orpailleur",
+        "nb_occurrences": len(features),
+        "nb_auriferes": sum(1 for f in features if f["properties"]["aurifere"]),
+    })
+    log.info("Export des occurrences : %s (%d objets)", out, len(features))
+    return out
+
+
+def _nom_depuis(etiquette: str) -> str:
+    """Extrait un nom lisible de l'etiquette "champ=valeur | champ=valeur"."""
+    for morceau in etiquette.split(" | "):
+        if "=" in morceau:
+            cle, valeur = morceau.split("=", 1)
+            if "nom" in cle.lower():
+                return valeur.strip()
+    return etiquette.split(" | ")[0][:60] if etiquette else "occurrence"
+
+
 def write_report(path: str | Path, segments, top: int = 25) -> Path:
     """Fiche texte des meilleures cibles, imprimable avant une sortie terrain."""
     path = Path(path)
