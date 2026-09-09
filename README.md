@@ -1,0 +1,166 @@
+# Orpailleur
+
+Outil de **ciblage des tronçons de cours d'eau propices aux dépôts d'or
+alluvionnaire**, pour la France métropolitaine.
+
+Le principe tient en une phrase : *la géomorphologie dit **où** l'or se dépose,
+la géologie dit **s'il y a** quelque chose à déposer.* L'outil croise les deux
+sur l'ensemble d'un réseau hydrographique, découpe les cours d'eau en tronçons
+de quelques centaines de mètres, et attribue à chacun un score explicable.
+
+Il ne prédit pas de l'or. Il classe des tronçons par vraisemblance
+géomorphologique et géologique, pour concentrer le temps de terrain là où la
+physique du transport sédimentaire est favorable.
+
+---
+
+## Ce que fait l'outil
+
+1. **Récupère** le réseau hydrographique (BD TOPO de l'IGN, repli OpenStreetMap).
+2. **Oriente l'écoulement** à partir du MNT RGE ALTI, et non d'un attribut
+   déclaratif — sans amont/aval fiable, aucun autre critère n'a de sens.
+3. **Reconstitue des brins continus** en suivant, à chaque confluence, le
+   contributeur dominant, puis les découpe en tronçons analysables.
+4. **Calcule un profil en long** par brin, corrigé du bruit du MNT et des
+   contre-pentes aberrantes.
+5. **Note neuf critères** indépendants, chacun dans `[0, 1]`.
+6. **Agrège** en un score pondéré, et **exporte** un GeoJSON que la carte web
+   affiche, filtre et re-pondère en direct.
+
+### Les neuf critères
+
+| Critère | Question de terrain | Poids par défaut |
+|---|---|---|
+| `slope_break` | Le bief passe-t-il d'une pente raide à une pente calme ? | 0,20 |
+| `meander_inner_bend` | Le tracé forme-t-il un virage propice à un banc de convexité ? | 0,18 |
+| `upstream_source` | Le bassin amont draine-t-il une formation potentiellement aurifère ? | 0,15 |
+| `stream_power_drop` | La puissance spécifique chute-t-elle vers l'aval ? | 0,12 |
+| `confluence` | Le tronçon est-il juste en aval d'une confluence qui compte ? | 0,12 |
+| `width_expansion` | Le lit s'élargit-il après un étranglement ? | 0,08 |
+| `placer_host` | Le lit repose-t-il sur des alluvions, proches du substratum ? | 0,06 |
+| `low_gradient` | La pente locale est-elle dans la plage qui trie sans enfouir ? | 0,05 |
+| `fault_proximity` | Un accident tectonique — donc un filon possible — passe-t-il à proximité ? | 0,04 |
+
+Chaque tronçon exporté porte **ses neuf sous-scores séparément**. Le score
+global n'est jamais une boîte noire : la carte affiche la contribution de
+chaque critère, et les curseurs permettent de rejouer la pondération
+instantanément, sans relancer l'analyse.
+
+---
+
+## Installation
+
+```bash
+# Moteur d'analyse (Python 3.10+)
+pip install -r requirements.txt
+
+# Carte web (Node 16+)
+npm install
+```
+
+Aucune dépendance à GDAL : l'altimétrie passe par le service de calcul de la
+Géoplateforme plutôt que par le téléchargement de dalles de MNT, ce qui évite
+plusieurs gigaoctets et une installation pénible sous Windows.
+
+## Utilisation
+
+```bash
+# 1. Vérifier que les services distants répondent
+python -m orpailleur.cli verifier-sources --bbox 1.19,45.45,1.21,45.47
+
+# 2. Analyser une emprise (minlon,minlat,maxlon,maxlat en degrés WGS84)
+python -m orpailleur.cli analyser \
+    --bbox 1.14,45.44,1.27,45.52 \
+    --sortie front/data/saint-yrieix.geojson \
+    --rapport front/data/saint-yrieix.txt
+
+# 3. Ouvrir la carte
+npm start        # puis http://localhost:8080
+```
+
+Options utiles :
+
+| Option | Effet |
+|---|---|
+| `--longueur-troncon 100` | tronçons plus fins (analyse plus longue) |
+| `--sans-geologie` | ignore le BRGM ; les poids restants sont renormalisés |
+| `--sans-altimetrie` | analyse rapide, sans aucun critère de pente |
+| `--config mon.yml` | pondération et sources personnalisées |
+| `-v` | journal détaillé |
+
+Sans réseau, un jeu de démonstration synthétique permet de découvrir la carte :
+
+```bash
+python tests/demo_synthetique.py && npm start
+```
+
+---
+
+## La carte
+
+- **Fonds IGN** : plan, orthophoto actuelle, et surtout les couches
+  historiques — **photos aériennes 1950-1965**, **carte d'état-major
+  (1820-1866)**, **Cassini**.
+- **Comparateur temporel** : une poignée verticale glissante superpose deux
+  époques. C'est le meilleur outil de reconnaissance à distance : les
+  paléo-chenaux, bras morts et anciens chantiers d'orpaillage sont souvent
+  lisibles sur les vues de 1950 et effacés aujourd'hui par l'enrésinement et le
+  recalibrage des cours d'eau.
+- **Curseurs de pondération** : reclassent tout le réseau en direct.
+- **Fiche par tronçon** : score, confiance, **rive à prospecter**, sinuosité,
+  pentes locale et amont, largeur estimée, chevelu amont, altitude.
+
+La mention *rive à prospecter* découle du signe de la courbure : dans un
+virage, la charge dense coupe au plus court et se dépose à l'intrados. L'outil
+indique donc quelle berge remonter, pas seulement quel tronçon viser.
+
+---
+
+## Configuration
+
+Tout est dans `config/sources.yml` : points d'accès des services, tailles de
+fenêtres d'analyse, distances caractéristiques, poids du modèle, et surtout les
+**signatures lithologiques** — les motifs recherchés dans les descriptions BRGM
+pour classer une formation en source primaire potentielle, en matériau de
+placer, ou en terrain défavorable.
+
+Les noms de couches WFS du BRGM évoluent : plusieurs sont essayées dans
+l'ordre, et si aucune ne répond, le score géologique est neutralisé plutôt que
+de faire échouer l'analyse. `verifier-sources` indique laquelle a été retenue.
+
+## Structure
+
+```
+orpailleur/
+  sources/      accès BD TOPO, RGE ALTI, géologie BRGM (WFS, API altimétrique)
+  geom/         graphe du réseau, chaînage, segmentation, morphométrie, profils
+  scoring/      critères élémentaires et agrégation pondérée
+  pipeline.py   orchestration complète
+  cli.py        ligne de commande
+config/         configuration et signatures lithologiques
+front/          carte Leaflet (Leaflet servi en local, fonctionne hors ligne)
+server/         serveur Express statique
+tests/          banc d'essai synthétique hors ligne
+```
+
+## Limites à connaître
+
+- Le score est **absolu**, pas relatif à l'emprise : une zone médiocre ne
+  produit pas de bonnes cibles par simple effet de classement.
+- La largeur du lit est souvent estimée par une relation empirique quand la
+  BD TOPO ne la renseigne pas ; les critères qui en dépendent
+  (`meander_inner_bend`, `width_expansion`) sont alors moins fiables. Le champ
+  `confiance` de chaque tronçon en rend compte.
+- La géologie harmonisée du BRGM au 1/50 000 ne couvre pas uniformément le
+  territoire ; à défaut, la carte au 1/1 000 000 est bien plus grossière.
+- L'outil ignore totalement le volet réglementaire. La prospection en cours
+  d'eau relève du code minier et d'arrêtés préfectoraux, et l'autorisation du
+  propriétaire riverain est requise : cette vérification reste entièrement à la
+  charge de l'utilisateur.
+
+## Sources de données
+
+- **IGN — Géoplateforme** : BD TOPO (hydrographie), RGE ALTI (altimétrie),
+  orthophotos actuelles et historiques, carte d'état-major, Cassini.
+- **BRGM — geoservices** : cartes géologiques harmonisées, accidents tectoniques.
+- **OpenStreetMap** : repli hydrographique hors couverture BD TOPO.

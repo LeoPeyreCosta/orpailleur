@@ -1,0 +1,161 @@
+"""Interface en ligne de commande."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+from pathlib import Path
+
+from . import pipeline
+from .config import Config
+from .geo import parse_bbox
+
+LOG_FORMAT = "%(levelname)-7s %(message)s"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="orpailleur",
+        description="Cible les troncons de cours d'eau propices aux depots d'or alluvionnaire.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Exemples :\n"
+            "  orpailleur analyser --bbox 1.30,45.60,1.42,45.68 --sortie front/data/cibles.geojson\n"
+            "  orpailleur analyser --bbox 1.30,45.60,1.42,45.68 --sans-geologie\n"
+            "  orpailleur verifier-sources --bbox 1.30,45.60,1.42,45.68\n"
+        ),
+    )
+    parser.add_argument("--config", help="fichier de configuration YAML (defaut : config/sources.yml)")
+    parser.add_argument("-v", "--verbose", action="store_true", help="journal detaille")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    run = sub.add_parser("analyser", help="lance l'analyse sur une emprise")
+    run.add_argument("--bbox", required=True, metavar="MINLON,MINLAT,MAXLON,MAXLAT",
+                     help="emprise en degres WGS84")
+    run.add_argument("--sortie", default="front/data/cibles.geojson", help="fichier GeoJSON produit")
+    run.add_argument("--rapport", default=None, help="fiche texte des meilleures cibles")
+    run.add_argument("--longueur-troncon", type=float, default=None,
+                     help="longueur des troncons en metres (defaut : configuration)")
+    run.add_argument("--sans-geologie", action="store_true", help="ignorer les couches BRGM")
+    run.add_argument("--sans-altimetrie", action="store_true",
+                     help="ignorer le MNT (rapide, mais sans critere de pente)")
+
+    check = sub.add_parser("verifier-sources", help="teste la disponibilite des services distants")
+    check.add_argument("--bbox", default="1.30,45.60,1.32,45.62", metavar="MINLON,MINLAT,MAXLON,MAXLAT",
+                       help="petite emprise de test")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format=LOG_FORMAT)
+
+    try:
+        cfg = Config.load(args.config)
+    except (OSError, ValueError) as exc:
+        print(f"Configuration illisible : {exc}", file=sys.stderr)
+        return 2
+
+    if args.command == "verifier-sources":
+        return _check_sources(cfg, args)
+    return _analyse(cfg, args)
+
+
+def _analyse(cfg: Config, args) -> int:
+    from . import export
+
+    try:
+        bbox = parse_bbox(args.bbox)
+    except ValueError as exc:
+        print(f"Emprise invalide : {exc}", file=sys.stderr)
+        return 2
+
+    if args.longueur_troncon:
+        cfg._data.setdefault("segmentation", {})["segment_length_m"] = args.longueur_troncon
+
+    try:
+        result = pipeline.run(
+            cfg, bbox,
+            with_geology=not args.sans_geologie,
+            with_elevation=not args.sans_altimetrie,
+        )
+    except RuntimeError as exc:
+        print(f"Analyse interrompue : {exc}", file=sys.stderr)
+        return 1
+
+    segments = result["segments"]
+    threshold = float(cfg.get("scoring.target_threshold", 0.55))
+    export.write(args.sortie, segments, result["projected_crs"], cfg.weights,
+                 bbox=bbox, threshold=threshold)
+    if args.rapport:
+        export.write_report(args.rapport, segments)
+
+    best = sorted(segments, key=lambda s: -s.metrics.get("score", 0.0))[:5]
+    print(f"\n{len(segments)} troncons analyses. Meilleures cibles :\n")
+    for rank, seg in enumerate(best, 1):
+        m = seg.metrics
+        reasons = ", ".join(c["libelle"].lower() for c in m.get("explication", [])[:2])
+        print(f"  {rank}. {seg.props.get('nom') or 'sans nom':<28} score {m['score']:.3f}"
+              f"  [{m['intrados']}]  {reasons}")
+    print(f"\nCarte : lancer 'node server/server.js' puis ouvrir http://localhost:8080")
+    return 0
+
+
+def _check_sources(cfg: Config, args) -> int:
+    """Diagnostic : chaque service repond-il, et avec quelle couche ?"""
+    import requests
+
+    from .sources import geology as geo_src
+    from .sources import wfs
+    from .sources.elevation import ElevationClient
+
+    bbox = parse_bbox(args.bbox)
+    ok = True
+
+    print("Verification des services distants\n" + "-" * 52)
+
+    # Hydrographie
+    conf = cfg.section("sources.hydrography")
+    try:
+        feats = wfs.fetch(conf["url"], conf["typename"], bbox, version=conf.get("version", "2.0.0"),
+                          page_size=50, max_features=50)
+        print(f"  [ok]   BD TOPO hydrographie      {len(feats)} entites  ({conf['typename']})")
+    except Exception as exc:
+        ok = False
+        print(f"  [KO]   BD TOPO hydrographie      {type(exc).__name__}: {str(exc)[:110]}")
+
+    # Altimetrie
+    try:
+        client = ElevationClient(cfg)
+        centre = ((bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2)
+        z = client.elevations([centre])[0]
+        if z is None:
+            ok = False
+            print("  [KO]   Altimetrie RGE ALTI       aucune altitude retournee")
+        else:
+            print(f"  [ok]   Altimetrie RGE ALTI       {z:.1f} m au centre de l'emprise")
+    except Exception as exc:
+        ok = False
+        print(f"  [KO]   Altimetrie RGE ALTI       {type(exc).__name__}: {str(exc)[:110]}")
+
+    # Geologie
+    conf = cfg.section("sources.geology")
+    for label, key in (("Formations BRGM", "formation_typenames"), ("Failles BRGM", "fault_typenames")):
+        name, feats = wfs.fetch_first_available(
+            conf["url"], conf.get(key, []), bbox, version=conf.get("version", "1.1.0"),
+            page_size=50, max_features=50)
+        if name:
+            print(f"  [ok]   {label:<25} {len(feats)} entites  ({name})")
+        else:
+            print(f"  [--]   {label:<25} aucune couche disponible (score neutralise)")
+
+    print("-" * 52)
+    print("Toutes les sources essentielles repondent." if ok
+          else "Certaines sources sont indisponibles : voir les messages ci-dessus.")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

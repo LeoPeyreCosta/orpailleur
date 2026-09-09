@@ -1,0 +1,166 @@
+"""Banc d'essai hors ligne : terrain synthetique -> pipeline complet -> GeoJSON.
+
+Sert a deux choses : valider la chaine de traitement sans dependre des services
+distants, et fournir un jeu de donnees de demonstration pour la carte.
+
+Le terrain reproduit une configuration classiquement aurifere du Limousin :
+un bief amont raide entaillant des micaschistes a filons de quartz, une rupture
+de pente marquee, puis un bief aval calme meandriforme sur alluvions.
+"""
+
+from __future__ import annotations
+
+import math
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from shapely.geometry import LineString, Polygon, mapping
+
+from orpailleur import export, pipeline
+from orpailleur.config import Config
+from orpailleur.geo import reproject
+from orpailleur.sources import geology as geo_src
+from orpailleur.sources import hydro as hydro_src
+
+L93 = "EPSG:2154"
+WGS = "EPSG:4326"
+
+# Ancrage pres de Saint-Yrieix-la-Perche (Limousin), district aurifere connu.
+X0, Y0 = 559704.0, 6491877.0
+
+# Rupture de pente a 2500 m de la source : 3,5 % en amont, 0,4 % en aval.
+BREAK_M = 2500.0
+SLOPE_UP, SLOPE_DOWN = 0.035, 0.004
+Z_SOURCE = 480.0
+
+
+def terrain_elevation(distance_along_m: float) -> float:
+    """Profil en long theorique du drain principal."""
+    if distance_along_m <= BREAK_M:
+        return Z_SOURCE - SLOPE_UP * distance_along_m
+    return Z_SOURCE - SLOPE_UP * BREAK_M - SLOPE_DOWN * (distance_along_m - BREAK_M)
+
+
+def main_stem() -> LineString:
+    """Drain principal : rectiligne en amont, meandriforme en aval."""
+    pts = []
+    for d in range(0, 6001, 25):
+        if d <= BREAK_M:
+            amplitude, wavelength = 6.0, 400.0     # bief raide, peu sinueux
+        else:
+            amplitude, wavelength = 55.0, 320.0    # bief calme, meandres marques
+        pts.append((X0 + amplitude * math.sin(2 * math.pi * d / wavelength), Y0 - d))
+    return LineString(pts)
+
+
+def tributary(join_distance: float, side: int, length: float = 900.0) -> LineString:
+    """Affluent rejoignant le drain principal a l'abscisse donnee."""
+    stem = main_stem()
+    junction = stem.interpolate(join_distance)
+    pts = [(junction.x + side * length * (1 - t) ** 1.2,
+            junction.y + length * 0.55 * (1 - t)) for t in [i / 20 for i in range(21)]]
+    return LineString(pts)
+
+
+def synthetic_network():
+    """Features brutes en WGS84, telles que les renverrait la BD TOPO."""
+    parts = [
+        (main_stem(), {"nom": "Ruisseau des Sagnes", "largeur_m": 4.5}),
+        (tributary(3200.0, -1), {"nom": "Ruisseau du Puy", "largeur_m": 2.0}),
+        (tributary(4600.0, +1, 700.0), {"nom": "Ruisseau de la Combe", "largeur_m": 1.8}),
+    ]
+    feats = []
+    for i, (geom, props) in enumerate(parts):
+        feats.append({
+            "geometry": mapping(reproject(geom, L93, WGS)),
+            "properties": {"source": "SYNTHETIQUE", "id": f"demo-{i}",
+                           "regime": "permanent", "strahler": None, **props},
+        })
+    return feats
+
+
+class FakeElevation:
+    """MNT synthetique : profil theorique + bruit deterministe."""
+
+    def __init__(self, cfg=None):
+        self.calls = 0
+
+    def _z(self, lon: float, lat: float) -> float:
+        x, y = reproject(LineString([(lon, lat), (lon, lat + 1e-6)]), WGS, L93).coords[0]
+        distance = max(0.0, Y0 - y)
+        noise = 0.35 * math.sin(x * 0.05) * math.cos(y * 0.03)
+        return terrain_elevation(distance) + noise + max(0.0, abs(x - X0) - 60.0) * 0.08
+
+    def elevations(self, points):
+        self.calls += len(points)
+        return [self._z(lon, lat) for lon, lat in points]
+
+    def profile_along(self, line, projected_crs, step_m):
+        length = line.length
+        n = max(2, int(length // step_m) + 1)
+        distances = [length * i / (n - 1) for i in range(n)]
+        pts = [line.interpolate(d) for d in distances]
+        from orpailleur.geo import transformer
+        tr = transformer(projected_crs, WGS)
+        return distances, self.elevations([tr.transform(p.x, p.y) for p in pts])
+
+
+def synthetic_geology(cfg, bbox, projected_crs):
+    """Micaschistes a quartz en tete de bassin, alluvions dans la vallee aval."""
+    amont = Polygon([(X0 - 2500, Y0 + 500), (X0 + 2500, Y0 + 500),
+                     (X0 + 2500, Y0 - BREAK_M), (X0 - 2500, Y0 - BREAK_M)])
+    alluvions = Polygon([(X0 - 400, Y0 - BREAK_M), (X0 + 400, Y0 - BREAK_M),
+                         (X0 + 400, Y0 - 6200), (X0 - 400, Y0 - 6200)])
+    return geo_src.GeologyLayer(
+        [amont, alluvions],
+        ["Micaschistes a deux micas, filons de quartz a sulfures", "Alluvions recentes Fz, sables et graviers"],
+        ["source_forte", "placer"],
+    )
+
+
+def synthetic_faults(cfg, bbox, projected_crs):
+    return geo_src.FaultLayer([LineString([(X0 - 3000, Y0 - 2400), (X0 + 3000, Y0 - 2600)])])
+
+
+def run() -> int:
+    hydro_src.fetch_network = lambda cfg, bbox: synthetic_network()
+    pipeline.ElevationClient = FakeElevation
+    geo_src.fetch_formations = synthetic_geology
+    geo_src.fetch_faults = synthetic_faults
+
+    cfg = Config.load()
+    bbox = (1.14, 45.44, 1.27, 45.52)
+    result = pipeline.run(cfg, bbox)
+    segments = result["segments"]
+
+    out = Path(__file__).resolve().parent.parent / "front" / "data" / "demo.geojson"
+    export.write(out, segments, result["projected_crs"], cfg.weights, bbox=bbox,
+                 threshold=float(cfg.get("scoring.target_threshold", 0.55)))
+
+    ordered = sorted(segments, key=lambda s: -s.metrics["score"])
+    print(f"\n{len(segments)} troncons analyses\n")
+    print(f"{'#':>3} {'score':>6} {'nom':<24} {'intrados':>13} {'pente':>8} {'critere dominant':<24}")
+    print("-" * 88)
+    for i, seg in enumerate(ordered[:12], 1):
+        m = seg.metrics
+        top = m["explication"][0]["libelle"] if m["explication"] else "-"
+        pente = f"{m['pente_locale']*100:.2f}%" if m["pente_locale"] is not None else "n/a"
+        print(f"{i:>3} {m['score']:>6.3f} {(seg.props.get('nom') or '')[:24]:<24} "
+              f"{m['intrados']:>13} {pente:>8} {top:<24}")
+
+    # Controle de coherence : le bief aval doit dominer le bief amont raide.
+    amont = [s for s in segments if s.metrics.get("altitude_m") and s.metrics["altitude_m"] > 400]
+    aval = [s for s in segments if s.metrics.get("altitude_m") and s.metrics["altitude_m"] < 390]
+    if amont and aval:
+        ma = sum(s.metrics["score"] for s in amont) / len(amont)
+        mv = sum(s.metrics["score"] for s in aval) / len(aval)
+        print(f"\nScore moyen bief amont raide (>400 m) : {ma:.3f}  ({len(amont)} troncons)")
+        print(f"Score moyen bief aval calme  (<390 m) : {mv:.3f}  ({len(aval)} troncons)")
+        print("Coherence :", "OK, le bief depositionnel domine" if mv > ma else "ANOMALIE, a investiguer")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(run())

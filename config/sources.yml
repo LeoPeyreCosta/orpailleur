@@ -1,0 +1,111 @@
+# ---------------------------------------------------------------------------
+# Configuration des sources de donnees et du modele de scoring.
+# Toutes les valeurs sont surchargeables via --config mon_fichier.yml
+# ---------------------------------------------------------------------------
+
+crs:
+  geographic: "EPSG:4326"   # WGS84, entrees/sorties GeoJSON
+  projected: "EPSG:2154"    # Lambert-93, tous les calculs metriques
+
+segmentation:
+  segment_length_m: 200      # longueur cible d'un troncon analyse
+  profile_sampling_m: 25     # pas d'echantillonnage du profil en long
+  sinuosity_window_m: 600    # fenetre glissante pour la sinuosite
+  slope_window_m: 400        # fenetre amont pour la detection de rupture de pente
+  node_snap_m: 2.0           # tolerance de raccordement des extremites du reseau
+
+sources:
+
+  hydrography:
+    provider: bdtopo_wfs
+    url: "https://data.geopf.fr/wfs/ows"
+    typename: "BDTOPO_V3:troncon_hydrographique"
+    version: "2.0.0"
+    page_size: 1000
+    max_features: 20000
+    # Ne garder que l'ecoulement naturel permanent a l'air libre.
+    keep_only_natural: true
+    exclude_fictif: true
+    fallback:
+      provider: osm_overpass
+      url: "https://overpass-api.de/api/interpreter"
+      waterways: ["river", "stream"]
+
+  elevation:
+    provider: ign_elevation_api
+    url: "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevationLine.json"
+    resource: "ign_rge_alti_wld"   # RGE ALTI, 1 m a 5 m selon la couverture
+    max_points_per_request: 190    # l'API plafonne le nombre de points par appel
+    request_pause_s: 0.2           # politesse envers le service
+    nodata_value: -99999.0
+
+  geology:
+    provider: brgm_wfs
+    url: "https://geoservices.brgm.fr/geologie"
+    version: "1.1.0"
+    # Plusieurs couches sont essayees dans l'ordre : la premiere qui repond gagne.
+    # La harmonisee 1/50 000 est la plus precise, la 1/1 000 000 sert de filet.
+    formation_typenames:
+      - "BRGM_GEOSERVICES_GEOLOGIE:GEO050K_HARM_FORMATION_S"
+      - "BRGM_GEOSERVICES_GEOLOGIE:GEO001M_CART_FR_S_FGEOL"
+    fault_typenames:
+      - "BRGM_GEOSERVICES_GEOLOGIE:GEO050K_HARM_FAILLE_L"
+      - "BRGM_GEOSERVICES_GEOLOGIE:GEO001M_CART_FR_L_FAILLE"
+    # Champs ou chercher la description lithologique (le premier trouve est lu).
+    description_fields:
+      ["DESCR", "DESCRIPTION", "LITHOLOGIE", "NOTATION", "NOTA", "LEGENDE", "DESCR_LITHO"]
+
+# ---------------------------------------------------------------------------
+# Signatures lithologiques. Le score geologique repose sur la presence de ces
+# motifs dans la description BRGM des formations traversees par le bassin amont.
+# ---------------------------------------------------------------------------
+lithology:
+
+  # Encaissants classiques des filons aurifers du socle francais
+  # (Limousin, Cevennes, Montagne Noire, Armorique, Ariege, Vosges).
+  primary_source:
+    strong:
+      ["quartz", "filon", "mineralis", "sulfur", "arsenopyrite", "pyrite",
+       "mylonit", "cisaill", "shear", "stockwerk", "hydrothermal", "gossan", "chapeau de fer"]
+    moderate:
+      ["micaschiste", "schiste", "gneiss", "migmatite", "amphibolite", "metabasite",
+       "roche verte", "greenstone", "leucogranite", "granodiorite", "granite",
+       "paragneiss", "orthogneiss", "serpentinite", "metavolcan", "rhyolite",
+       "tuf", "quartzite", "ampelite", "phyllade"]
+
+  # Materiau de placer : c'est la que l'or se trouve piege.
+  placer_host:
+    ["alluvion", "alluvions", "terrasse", "colluvion", "fluviatile", "graviers",
+     "galets", "sables et graviers"]
+
+  # Formations qui plaident contre : couverture sedimentaire epaisse et sterile,
+  # pas de socle a proximite, pas de filon possible.
+  unfavourable:
+    ["craie", "calcaire", "marne", "argile", "gypse", "molasse", "flysch",
+     "sable de fontainebleau", "loess", "limon"]
+
+# ---------------------------------------------------------------------------
+# Modele de scoring. Les poids sont normalises automatiquement ; ils sont aussi
+# rejouables cote carte (les sous-scores sont exportes segment par segment).
+# ---------------------------------------------------------------------------
+scoring:
+  weights:
+    meander_inner_bend: 0.18   # intrados de meandre
+    slope_break: 0.20          # rupture de pente amont -> local
+    stream_power_drop: 0.12    # chute de puissance specifique
+    confluence: 0.12           # proximite aval d'une confluence
+    width_expansion: 0.08      # elargissement apres etranglement
+    low_gradient: 0.05         # pente locale faible en valeur absolue
+    upstream_source: 0.15      # source primaire aurifere en amont
+    placer_host: 0.06          # le lit repose sur des alluvions
+    fault_proximity: 0.04      # proximite d'un accident tectonique
+
+  # Distances caracteristiques (m) des decroissances exponentielles.
+  decay:
+    confluence_m: 400
+    fault_m: 800
+    upstream_source_m: 15000   # l'or alluvionnaire se concentre surtout dans
+                               # les premiers kilometres sous la source primaire
+
+  # Un troncon doit depasser ce score pour apparaitre dans l'export "cibles".
+  target_threshold: 0.55

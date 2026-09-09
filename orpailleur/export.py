@@ -1,0 +1,87 @@
+"""Export des troncons scores vers GeoJSON, consommable par la carte."""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Any
+
+from .geo import feature, reproject, write_geojson
+from .scoring.model import CRITERIA, LABELS
+
+log = logging.getLogger(__name__)
+
+
+def segments_to_features(segments, projected_crs: str, geographic_crs: str = "EPSG:4326"):
+    features = []
+    for seg in segments:
+        metrics = seg.metrics
+        scores = metrics.get("scores", {})
+        props: dict[str, Any] = {
+            "id": seg.index,
+            "brin": seg.chain_id,
+            "nom": seg.props.get("nom") or "cours d'eau sans nom",
+            "source_donnees": seg.props.get("source"),
+            "longueur_m": round(seg.length, 1),
+            "score": metrics.get("score", 0.0),
+            "confiance": metrics.get("confiance"),
+            "intrados": metrics.get("intrados"),
+            "sinuosite": metrics.get("sinuosite"),
+            "rayon_courbure_m": metrics.get("rayon_courbure_m"),
+            "largeur_estimee_m": metrics.get("largeur_estimee_m"),
+            "pente_locale": metrics.get("pente_locale"),
+            "pente_amont": metrics.get("pente_amont"),
+            "chevelu_amont_km": metrics.get("chevelu_amont_km"),
+            "altitude_m": metrics.get("altitude_m"),
+            "explication": metrics.get("explication", []),
+        }
+        # Sous-scores a plat : la carte rejoue la ponderation sans re-interroger
+        # le serveur, ce qui rend les curseurs instantanes.
+        for key in CRITERIA:
+            props[f"s_{key}"] = round(float(scores.get(key, 0.0)), 4)
+
+        geom = reproject(seg.geometry, projected_crs, geographic_crs)
+        features.append(feature(geom, props))
+    return features
+
+
+def write(path: str | Path, segments, projected_crs: str, weights: dict[str, float],
+          bbox=None, threshold: float = 0.55) -> Path:
+    features = segments_to_features(segments, projected_crs)
+    metadata = {
+        "genere_par": "orpailleur",
+        "criteres": [{"cle": k, "libelle": LABELS[k], "poids": round(weights.get(k, 0.0), 4)} for k in CRITERIA],
+        "seuil_cible": threshold,
+        "emprise": list(bbox) if bbox else None,
+        "nb_troncons": len(features),
+        "nb_cibles": sum(1 for f in features if f["properties"]["score"] >= threshold),
+    }
+    out = write_geojson(path, features, metadata=metadata)
+    log.info("Export : %s (%d troncons, %d cibles)", out, metadata["nb_troncons"], metadata["nb_cibles"])
+    return out
+
+
+def write_report(path: str | Path, segments, top: int = 25) -> Path:
+    """Fiche texte des meilleures cibles, imprimable avant une sortie terrain."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ordered = sorted(segments, key=lambda s: -s.metrics.get("score", 0.0))[:top]
+
+    lines = ["CIBLES PRIORITAIRES", "=" * 72, ""]
+    for rank, seg in enumerate(ordered, 1):
+        m = seg.metrics
+        centre = seg.geometry.interpolate(seg.length / 2)
+        nom = seg.props.get("nom") or "cours d'eau sans nom"
+        lines.append(f"{rank:>3}. {nom}  --  score {m.get('score', 0):.3f}"
+                     f"  (confiance {m.get('confiance')})")
+        lines.append(f"     Lambert-93 : {centre.x:.0f} E, {centre.y:.0f} N"
+                     f"   |  altitude {m.get('altitude_m')} m  |  longueur {seg.length:.0f} m")
+        lines.append(f"     Rive a prospecter : {m.get('intrados')}"
+                     f"   |  sinuosite {m.get('sinuosite')}  |  pente locale {m.get('pente_locale')}")
+        for contribution in m.get("explication", []):
+            lines.append(f"       - {contribution['libelle']} : {contribution['score']:.2f}")
+        lines.append("")
+
+    path.write_text("\n".join(lines), encoding="utf-8")
+    log.info("Rapport : %s (%d cibles)", path, len(ordered))
+    return path

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orpailleur — ciblage alluvionnaire</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<div id="carte"></div>
+
+<!-- Poignee du comparateur temporel -->
+<div id="poignee" hidden><span></span></div>
+
+<aside class="panneau panneau--gauche" id="panneau-gauche">
+  <header>
+    <h1>Orpailleur</h1>
+    <p class="sous-titre">Ciblage des tronçons propices aux dépôts d'or alluvionnaire</p>
+  </header>
+
+  <section>
+    <h2>Jeu de données</h2>
+    <select id="jeu-donnees"></select>
+    <p class="note" id="resume-donnees">—</p>
+  </section>
+
+  <section>
+    <h2>Fond de carte</h2>
+    <select id="fond-principal"></select>
+
+    <label class="bascule">
+      <input type="checkbox" id="active-comparateur">
+      <span>Comparateur temporel</span>
+    </label>
+    <div id="bloc-comparateur" hidden>
+      <select id="fond-compare"></select>
+      <p class="note">Glissez la poignée verticale sur la carte. Les photos de 1950-65
+        et la carte d'état-major révèlent les paléo-chenaux et les anciens placers.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Pondération des critères</h2>
+    <p class="note">Le score est recalculé instantanément : les sous-scores de chaque
+      tronçon sont déjà dans le fichier.</p>
+    <div id="curseurs"></div>
+    <button id="reinit-poids" class="lien">Rétablir la pondération du modèle</button>
+  </section>
+
+  <section>
+    <h2>Filtre</h2>
+    <label class="curseur">
+      <span>Score minimum <b id="valeur-seuil">0.00</b></span>
+      <input type="range" id="seuil" min="0" max="1" step="0.01" value="0">
+    </label>
+    <p class="note" id="compte-affiche">—</p>
+  </section>
+</aside>
+
+<aside class="panneau panneau--droite" id="panneau-droite">
+  <header>
+    <h2>Cibles classées</h2>
+    <p class="note">Cliquez pour centrer la carte.</p>
+  </header>
+  <ol id="liste-cibles"></ol>
+</aside>
+
+<div class="legende" id="legende">
+  <span class="legende__titre">Score</span>
+  <div class="legende__barre"></div>
+  <div class="legende__bornes"><span>0</span><span>0,5</span><span>1</span></div>
+</div>
+
+<button id="bascule-panneaux" title="Afficher / masquer les panneaux">☰</button>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/couches.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+"""Criteres elementaires, chacun normalise dans [0, 1].
+
+Chaque fonction repond a une question de terrain precise, et reste
+volontairement independante des autres : c'est ce qui permet a la carte de
+rejouer la ponderation cote client et d'expliquer chaque cible.
+"""
+
+from __future__ import annotations
+
+import math
+
+
+def _decay(distance_m: float | None, scale_m: float) -> float:
+    """Decroissance exponentielle bornee, 1 au contact, ~0.37 a l'echelle donnee."""
+    if distance_m is None or distance_m < 0 or scale_m <= 0:
+        return 0.0
+    return math.exp(-distance_m / scale_m)
+
+
+def confluence_score(distance_m: float | None, tributary_ratio: float, scale_m: float) -> float:
+    """Proximite en aval d'une confluence.
+
+    Deux courants qui se rencontrent creent une zone de turbulence puis de
+    ralentissement. L'effet ne vaut que si l'affluent pese reellement : un
+    ruisselet sur un drain principal ne perturbe rien.
+    """
+    proximity = _decay(distance_m, scale_m)
+    # Un affluent apportant 10 % du drain principal compte deja pour moitie.
+    weight = min(1.0, math.sqrt(max(0.0, min(1.0, tributary_ratio)) / 0.1)) if tributary_ratio > 0 else 0.0
+    return round(proximity * weight, 4)
+
+
+def fault_proximity_score(distance_m: float | None, scale_m: float) -> float:
+    """Proximite d'un accident tectonique.
+
+    Les filons de quartz aurifers se mettent en place dans les zones de
+    fracturation : un cours d'eau qui recoupe un accident peut en eroder
+    directement la mineralisation.
+    """
+    return round(_decay(distance_m, scale_m), 4)
+
+
+def placer_host_score(classes: list[str]) -> float:
+    """Le lit repose-t-il sur un materiau de placer ?"""
+    if not classes:
+        return 0.0
+    if "placer" in classes:
+        # Alluvions au contact d'un socle : configuration ideale, le bedrock
+        # est proche et l'or n'a pas des metres de steriles au-dessus de lui.
+        if any(c in ("source_forte", "source_moderee") for c in classes):
+            return 1.0
+        return 0.7
+    if "defavorable" in classes and not any(c.startswith("source") for c in classes):
+        return 0.0
+    return 0.25
+
+
+def upstream_source_score(contributions: list[tuple[str, float]], scale_m: float) -> float:
+    """Presence d'une source primaire potentielle dans le bassin amont.
+
+    `contributions` liste les (classe lithologique, distance amont en m) des
+    troncons draines. On retient la meilleure contribution ponderee par la
+    distance : l'or alluvionnaire se concentre surtout dans les premiers
+    kilometres sous sa source, puis se disperse et s'affine.
+    """
+    if not contributions:
+        return 0.0
+    weights = {"source_forte": 1.0, "source_moderee": 0.55, "placer": 0.15}
+    best = 0.0
+    for klass, distance in contributions:
+        base = weights.get(klass, 0.0)
+        if base <= 0:
+            continue
+        best = max(best, base * _decay(distance, scale_m))
+    return round(min(1.0, best), 4)
+
+
+def width_expansion_score(local_width: float | None, upstream_width: float | None) -> float:
+    """Elargissement du lit apres un etranglement.
+
+    Un resserrement accelere le courant, l'elargissement qui suit le freine
+    brutalement : la charge lourde tombe des l'entree de la zone large.
+    """
+    if not local_width or not upstream_width or upstream_width <= 0:
+        return 0.0
+    ratio = local_width / upstream_width
+    if ratio <= 1.05:
+        return 0.0
+    # Un doublement de largeur sature le critere.
+    return round(min(1.0, (ratio - 1.05) / 0.95), 4)
