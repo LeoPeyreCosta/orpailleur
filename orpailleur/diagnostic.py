@@ -8,6 +8,7 @@ reellement -- c'est presque toujours la que se trouve la reponse.
 
 from __future__ import annotations
 
+import logging
 import platform
 import sys
 import time
@@ -16,6 +17,29 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 LARGEUR = 78
+
+
+class Collecteur(logging.Handler):
+    """Detourne les messages des modules vers le rapport.
+
+    Les assourdir pour garder une sortie propre revenait a jeter la seule
+    information utile : le motif exact de chaque echec. On les capture donc au
+    lieu de les taire.
+    """
+
+    def __init__(self):
+        super().__init__(level=logging.WARNING)
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            self.messages.append(f"{record.levelname[:4]} {record.getMessage()}")
+        except Exception:  # noqa: BLE001 - un journal ne doit jamais faire echouer
+            pass
+
+    def drainer(self) -> list[str]:
+        messages, self.messages = self.messages, []
+        return messages
 
 
 class Rapport:
@@ -34,6 +58,18 @@ class Rapport:
             self.echecs += 1
         marque = "[ok]" if ok else "[KO]"
         self.lignes.append(f"  {marque} {libelle}" + (f" : {detail}" if detail else ""))
+
+    def journal(self, messages: list[str]) -> None:
+        """Verse les messages captures pendant l'etape qui vient de s'achever."""
+        if not messages:
+            return
+        self.lignes.append("     -- journal --")
+        for message in messages[:14]:
+            for i, morceau in enumerate(message.split("\n")):
+                prefixe = "     " if i else "     "
+                self.lignes.append(f"{prefixe}{morceau[:260]}")
+        if len(messages) > 14:
+            self.lignes.append(f"     ... {len(messages) - 14} message(s) supplementaire(s)")
 
     def texte(self) -> str:
         return "\n".join(self.lignes) + "\n"
@@ -256,13 +292,23 @@ def executer(cfg, bbox, chemin: str | Path, avec_analyse: bool = True) -> tuple[
     rapport.ligne("DIAGNOSTIC ORPAILLEUR".center(LARGEUR))
     rapport.ligne("=" * LARGEUR)
 
-    _environnement(rapport, cfg)
-    _hydrographie(rapport, cfg, bbox)
-    _altimetrie(rapport, cfg, bbox)
-    _geologie(rapport, cfg, bbox)
-    _occurrences(rapport, cfg, bbox)
-    if avec_analyse:
-        _analyse_reduite(rapport, cfg, bbox)
+    collecteur = Collecteur()
+    journal = logging.getLogger("orpailleur")
+    journal.addHandler(collecteur)
+    niveau = journal.level
+    journal.setLevel(logging.INFO)
+    try:
+        _environnement(rapport, cfg)
+        collecteur.drainer()
+        for etape in (_hydrographie, _altimetrie, _geologie, _occurrences):
+            etape(rapport, cfg, bbox)
+            rapport.journal(collecteur.drainer())
+        if avec_analyse:
+            _analyse_reduite(rapport, cfg, bbox)
+            rapport.journal(collecteur.drainer())
+    finally:
+        journal.removeHandler(collecteur)
+        journal.setLevel(niveau)
 
     rapport.titre("SYNTHESE")
     rapport.ligne(f"  {rapport.echecs} echec(s) sur l'ensemble des verifications.")

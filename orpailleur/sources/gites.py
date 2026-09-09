@@ -17,6 +17,8 @@ import logging
 import re
 from typing import Any
 
+import requests
+
 from shapely.geometry import shape
 from shapely.strtree import STRtree
 
@@ -110,11 +112,11 @@ def fetch(cfg, bbox_wgs84, projected_crs: str) -> OccurrenceLayer:
         if not typename:
             continue
         try:
-            feats = wfs.fetch(
-                url=conf["url"], typename=typename, bbox=bbox_wgs84, srs="EPSG:4326",
-                version=conf.get("version", "1.1.0"), page_size=500, max_features=3000)
-        except (wfs.WFSError, Exception) as exc:  # noqa: BLE001 - service tiers
-            log.warning("Couche %s indisponible (%s).", typename, str(exc)[:160])
+            feats = wfs.fetch_multi(
+                url=conf["url"], typename=typename, bbox_wgs84=bbox_wgs84,
+                versions=conf.get("versions"), page_size=500, max_features=3000)
+        except (wfs.WFSError, requests.RequestException) as exc:
+            log.warning("Couche %s :\n      %s", typename, str(exc)[:600])
             continue
 
         for feat in feats:

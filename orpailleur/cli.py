@@ -116,10 +116,10 @@ def _diagnostic(cfg: Config, args) -> int:
         return 2
 
     print("Diagnostic en cours (peut prendre une a deux minutes)...\n")
-    # Le rapport consigne deja chaque echec avec son detail : on coupe les
-    # avertissements des modules pour ne pas les afficher deux fois.
+    # Le rapport capture lui-meme les messages des modules et les range par
+    # etape : on evite seulement le doublon a l'ecran.
     if not args.verbose:
-        logging.getLogger("orpailleur").setLevel(logging.ERROR)
+        logging.getLogger("orpailleur").propagate = False
     chemin, echecs = diagnostic.executer(cfg, bbox, args.sortie,
                                          avec_analyse=not args.sans_analyse)
     print(chemin.read_text(encoding="utf-8"))
