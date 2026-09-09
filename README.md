@@ -51,7 +51,7 @@ instantanément, sans relancer l'analyse.
 ## Installation
 
 ```bash
-# Moteur d'analyse (Python 3.10+)
+# Moteur d'analyse (Python 3.9+)
 pip install -r requirements.txt
 
 # Carte web (Node 16+)
