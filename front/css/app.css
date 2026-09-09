@@ -198,6 +198,7 @@ input[type=range]::-moz-range-thumb {
   border-radius: 0 3px 3px 0;
 }
 .popup__indice b { color: var(--accent); }
+.popup__detail { display: block; margin-top: 3px; font-size: 10.5px; opacity: 0.85; }
 
 .popup__criteres { width: 100%; border-collapse: collapse; font-size: 11.5px; }
 .popup__criteres td { padding: 2px 0; color: var(--texte-doux); }

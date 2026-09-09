@@ -23,6 +23,8 @@ def segments_to_features(segments, projected_crs: str, geographic_crs: str = "EP
             "nom": seg.props.get("nom") or "cours d'eau sans nom",
             "source_donnees": seg.props.get("source"),
             "indice_amont": seg.props.get("indice_amont"),
+            "indice_amont_detail": seg.props.get("indice_amont_detail"),
+            "indice_amont_km": seg.props.get("indice_amont_km"),
             "longueur_m": round(seg.length, 1),
             "score": metrics.get("score", 0.0),
             "confiance": metrics.get("confiance"),
@@ -78,7 +80,12 @@ def write_report(path: str | Path, segments, top: int = 25) -> Path:
         lines.append(f"     Lambert-93 : {centre.x:.0f} E, {centre.y:.0f} N"
                      f"   |  altitude {m.get('altitude_m')} m  |  longueur {seg.length:.0f} m")
         if seg.props.get("indice_amont"):
-            lines.append(f"     Indice amont : {seg.props['indice_amont']}")
+            detail = seg.props.get("indice_amont_detail") or ""
+            km = seg.props.get("indice_amont_km")
+            distance = f" a {km} km" if km is not None else ""
+            lines.append(f"     Indice amont : {seg.props['indice_amont']}{distance}")
+            if detail:
+                lines.append(f"       {detail}")
         lines.append(f"     Rive a prospecter : {m.get('intrados')}"
                      f"   |  sinuosite {m.get('sinuosite')}  |  pente locale {m.get('pente_locale')}")
         for contribution in m.get("explication", []):

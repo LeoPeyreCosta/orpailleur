@@ -89,6 +89,26 @@ def upstream_source_score(contributions: list[tuple[str, float]], scale_m: float
     return round(min(1.0, best), 4)
 
 
+def meilleure_contribution(contributions, scale_m: float):
+    """Contribution qui porte le score, pour pouvoir la nommer a l'utilisateur.
+
+    Repose sur la meme ponderation que upstream_source_score : ce qui est
+    affiche est bien ce qui a compte.
+    """
+    weights = {
+        "mine_or": 1.0, "gite_or": 0.95, "source_forte": 0.80,
+        "mine_autre": 0.50, "source_moderee": 0.45, "gite_autre": 0.40,
+        "placer": 0.15,
+    }
+    meilleure, valeur = None, 0.0
+    for contribution in contributions:
+        klass, distance = contribution[0], contribution[1]
+        note = weights.get(klass, 0.0) * _decay(distance, scale_m)
+        if note > valeur:
+            meilleure, valeur = contribution, note
+    return meilleure
+
+
 def width_expansion_score(local_width: float | None, upstream_width: float | None) -> float:
     """Elargissement du lit apres un etranglement.
 

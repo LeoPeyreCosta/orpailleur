@@ -196,7 +196,10 @@ function contenuPopup(props) {
         <small>confiance ${props.confiance || '—'}</small>
       </p>
       <p class="popup__rive">Rive à prospecter : <b>${props.intrados}</b></p>
-      ${props.indice_amont ? `<p class="popup__indice">Indice en amont : <b>${props.indice_amont}</b></p>` : ''}
+      ${props.indice_amont ? `<p class="popup__indice">
+          Indice en amont : <b>${props.indice_amont}</b>${props.indice_amont_km != null ? ` — ${props.indice_amont_km} km` : ''}
+          ${props.indice_amont_detail ? `<br><span class="popup__detail">${props.indice_amont_detail}</span>` : ''}
+        </p>` : ''}
       <table class="popup__criteres">${lignes}</table>
       <dl class="popup__faits">
         <dt>Sinuosité</dt><dd>${nombre(props.sinuosite, '', 2)}</dd>

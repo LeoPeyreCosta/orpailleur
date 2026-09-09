@@ -30,6 +30,16 @@ from .sources.elevation import ElevationClient
 
 log = logging.getLogger(__name__)
 
+_NOMS_INDICE = {
+    "mine_or": "ancienne mine aurifere",
+    "gite_or": "gite aurifere recense",
+    "mine_autre": "ancienne mine (autre substance)",
+    "gite_autre": "gite recense (autre substance)",
+    "source_forte": "lithologie favorable",
+    "source_moderee": "lithologie moderement favorable",
+    "placer": "materiau de placer",
+}
+
 
 def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = True) -> dict[str, Any]:
     projected = cfg.get("crs.projected", "EPSG:2154")
@@ -185,12 +195,16 @@ def _edge_classes(network, formations, occurrences, rayon_versant_m: float) -> d
     charge au ruisseau le plus proche, en contrebas. Le rayon de versant traduit
     cette distance de transfert.
     """
-    out: dict[int, list[str]] = {}
+    out: dict[int, list[tuple[str, str]]] = {}
     for edge in network.edges:
-        classes = {klass for klass, _ in formations.at(edge.geometry)} if len(formations) else set()
+        indices: dict[str, str] = {}
+        if len(formations):
+            for klass, libelle in formations.at(edge.geometry):
+                indices.setdefault(klass, libelle)
         if len(occurrences):
-            classes.update(klass for klass, _ in occurrences.proches(edge.geometry, rayon_versant_m))
-        out[edge.index] = sorted(classes)
+            for klass, libelle in occurrences.proches(edge.geometry, rayon_versant_m):
+                indices[klass] = libelle  # l'occurrence nommee prime sur la lithologie
+        out[edge.index] = sorted(indices.items())
     return out
 
 
@@ -200,12 +214,12 @@ def _upstream_contributions(network, edge_index: int, edge_classes, scale_m: flo
     if edge_index in cache:
         return cache[edge_index]
 
-    contributions: list[tuple[str, float]] = []
-    for klass in edge_classes.get(edge_index, []):
-        contributions.append((klass, 0.0))
+    contributions: list[tuple[str, float, str]] = []
+    for klass, libelle in edge_classes.get(edge_index, []):
+        contributions.append((klass, 0.0, libelle))
     for up_index, distance in network.walk_upstream(edge_index, scale_m * 3.0):
-        for klass in edge_classes.get(up_index, []):
-            contributions.append((klass, distance))
+        for klass, libelle in edge_classes.get(up_index, []):
+            contributions.append((klass, distance, libelle))
 
     cache[edge_index] = contributions
     return contributions
@@ -257,17 +271,18 @@ def _score_segment(seg, network, chains, profiles, accumulation, confluences,
     # --- geologie et occurrences
     has_geology = len(formations) > 0 or len(occurrences) > 0
     if has_geology:
-        local_classes = edge_classes.get(seg.edge_index, [])
+        local_classes = [k for k, _ in edge_classes.get(seg.edge_index, [])]
         scores["placer_host"] = criteria.placer_host_score(local_classes)
         contributions = _upstream_contributions(network, seg.edge_index, edge_classes, upstream_scale, upstream_cache)
-        scores["upstream_source"] = criteria.upstream_source_score(contributions, upstream_scale)
-        indices = {k for k, _ in contributions}
-        seg.props["indice_amont"] = (
-            "mine aurifere" if "mine_or" in indices else
-            "gite aurifere" if "gite_or" in indices else
-            "lithologie favorable" if "source_forte" in indices else
-            "occurrence non aurifere" if indices & {"mine_autre", "gite_autre"} else
-            "lithologie moderee" if "source_moderee" in indices else None)
+        scores["upstream_source"] = criteria.upstream_source_score(
+            [(k, d) for k, d, _ in contributions], upstream_scale)
+
+        gagnante = criteria.meilleure_contribution(contributions, upstream_scale)
+        if gagnante:
+            klass, distance, libelle = gagnante
+            seg.props["indice_amont"] = _NOMS_INDICE.get(klass, klass)
+            seg.props["indice_amont_detail"] = libelle or None
+            seg.props["indice_amont_km"] = round(distance / 1000.0, 2)
     if len(faults):
         scores["fault_proximity"] = criteria.fault_proximity_score(
             faults.distance(seg.geometry), float(decay.get("fault_m", 800)))

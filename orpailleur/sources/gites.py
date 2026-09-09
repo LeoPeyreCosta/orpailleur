@@ -87,15 +87,35 @@ class OccurrenceLayer:
         return trouves
 
 
+# Champs porteurs de sens, dans l'ordre ou on souhaite les lire.
+_CHAMPS_ETIQUETTE = ("nom_gite", "nom_site", "c_substance", "substance",
+                     "c_type", "c_gito", "taille", "production", "ressources",
+                     "potentiel", "c_exploit")
+
+# Champs susceptibles d'identifier une occurrence de facon stable.
+_CHAMPS_IDENTITE = ("id_site", "id_unique", "identifiant", "id_exploitation",
+                    "gid", "nom_gite", "nom_site")
+
+
 def _etiquette(props: dict[str, Any]) -> str:
-    """Libelle lisible, construit a partir des champs les plus parlants."""
+    """Libelle lisible : nom, substance, puis indications d'importance."""
     morceaux = []
-    for cle, valeur in _valeurs_textuelles(props):
-        if any(m in cle.lower() for m in ("nom", "subst", "typo", "commune", "gite")):
-            morceaux.append(f"{cle}={valeur}")
+    for cle in _CHAMPS_ETIQUETTE:
+        for reelle, valeur in _valeurs_textuelles(props):
+            if reelle.lower() == cle and valeur.strip() not in ("", "-", "0"):
+                morceaux.append(f"{reelle}={valeur}")
+                break
     if not morceaux:
         morceaux = [f"{k}={v}" for k, v in list(_valeurs_textuelles(props))[:3]]
-    return " | ".join(morceaux)[:200]
+    return " | ".join(morceaux)[:220]
+
+
+def _identite(props: dict[str, Any]) -> str | None:
+    for cle in _CHAMPS_IDENTITE:
+        for reelle, valeur in props.items():
+            if reelle.lower() == cle and str(valeur).strip():
+                return f"{cle}:{valeur}"
+    return None
 
 
 def fetch(cfg, bbox_wgs84, projected_crs: str) -> OccurrenceLayer:
@@ -103,7 +123,13 @@ def fetch(cfg, bbox_wgs84, projected_crs: str) -> OccurrenceLayer:
     if not conf or not conf.get("url"):
         return OccurrenceLayer([], [], [])
 
-    geometries, classes, etiquettes = [], [], []
+    # Les couches _PT et _EMP decrivent les memes objets, en point et en
+    # emprise : les cumuler reviendrait a compter chaque gite deux fois et a
+    # doubler la taille de l'index. On dedoublonne sur l'identifiant, en
+    # gardant l'emprise quand elle existe -- une surface renseigne mieux une
+    # distance qu'un point.
+    retenues: dict[str, tuple[Any, str, str]] = {}
+    anonymes: list[tuple[Any, str, str]] = []
     champs_vus: set[str] = set()
 
     for entree in conf.get("couches", []):
@@ -130,12 +156,24 @@ def fetch(cfg, bbox_wgs84, projected_crs: str) -> OccurrenceLayer:
                 continue
             if geom.is_empty:
                 continue
-            or_present = est_aurifere(props)
-            geometries.append(geom)
-            classes.append(f"{genre}_or" if or_present else f"{genre}_autre")
-            etiquettes.append(_etiquette(props))
+            entree = (geom,
+                      f"{genre}_or" if est_aurifere(props) else f"{genre}_autre",
+                      _etiquette(props))
+            identite = _identite(props)
+            if identite is None:
+                anonymes.append(entree)
+                continue
+            ancienne = retenues.get(identite)
+            if ancienne is None or geom.area > ancienne[0].area:
+                retenues[identite] = entree
 
-        log.info("Occurrences %s : %d objets cumules.", typename, len(geometries))
+        log.info("Occurrences %s : %d objets distincts a ce stade.",
+                 typename, len(retenues) + len(anonymes))
+
+    entrees = list(retenues.values()) + anonymes
+    geometries = [e[0] for e in entrees]
+    classes = [e[1] for e in entrees]
+    etiquettes = [e[2] for e in entrees]
 
     couche = OccurrenceLayer(geometries, classes, etiquettes)
     if champs_vus:
