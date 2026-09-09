@@ -24,6 +24,7 @@ from .geom import profile as prof_mod
 from .geom import segmentation as seg_mod
 from .scoring import criteria, model
 from .sources import geology as geo_src
+from .sources import gites as gites_src
 from .sources import hydro as hydro_src
 from .sources.elevation import ElevationClient
 
@@ -72,12 +73,16 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     # 5. Geologie -----------------------------------------------------------
     formations = geo_src.GeologyLayer([], [], [])
     faults = geo_src.FaultLayer([])
+    occurrences = gites_src.OccurrenceLayer([], [], [])
     if with_geology:
         log.info("Acquisition de la geologie BRGM...")
         formations = geo_src.fetch_formations(cfg, bbox_wgs84, projected)
         faults = geo_src.fetch_faults(cfg, bbox_wgs84, projected)
+        log.info("Acquisition des gites et anciennes mines...")
+        occurrences = gites_src.fetch(cfg, bbox_wgs84, projected)
 
-    edge_classes = _edge_lithology(network, formations) if len(formations) else {}
+    rayon = float(cfg.get("sources.occurrences.rayon_versant_m", 2000))
+    edge_classes = _edge_classes(network, formations, occurrences, rayon)
     confluences = _confluence_positions(network, chains, accumulation)
 
     # 6. Metriques et score par troncon -------------------------------------
@@ -89,7 +94,7 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     for seg in segments:
         _score_segment(
             seg, network, chains, profiles, accumulation, confluences,
-            formations, faults, edge_classes, upstream_cache,
+            formations, faults, occurrences, edge_classes, upstream_cache,
             weights, decay, upstream_scale, sinu_win, slope_win, projected,
         )
 
@@ -100,6 +105,8 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         "chains": chains,
         "n_formations": len(formations),
         "n_faults": len(faults),
+        "n_occurrences": len(occurrences),
+        "n_occurrences_or": occurrences.nb_aurifere,
         "projected_crs": projected,
     }
 
@@ -150,12 +157,20 @@ def _confluence_positions(network, chains, accumulation) -> dict[int, list[tuple
     return out
 
 
-def _edge_lithology(network, formations: geo_src.GeologyLayer) -> dict[int, list[str]]:
-    """Classes lithologiques traversees par chaque arete."""
+def _edge_classes(network, formations, occurrences, rayon_versant_m: float) -> dict[int, list[str]]:
+    """Indices rattaches a chaque arete : lithologie traversee et occurrences
+    situees a portee de versant.
+
+    Une occurrence n'a pas besoin d'etre sur le cours d'eau : un filon livre sa
+    charge au ruisseau le plus proche, en contrebas. Le rayon de versant traduit
+    cette distance de transfert.
+    """
     out: dict[int, list[str]] = {}
     for edge in network.edges:
-        hits = formations.at(edge.geometry)
-        out[edge.index] = sorted({klass for klass, _ in hits})
+        classes = {klass for klass, _ in formations.at(edge.geometry)} if len(formations) else set()
+        if len(occurrences):
+            classes.update(klass for klass, _ in occurrences.proches(edge.geometry, rayon_versant_m))
+        out[edge.index] = sorted(classes)
     return out
 
 
@@ -177,7 +192,7 @@ def _upstream_contributions(network, edge_index: int, edge_classes, scale_m: flo
 
 
 def _score_segment(seg, network, chains, profiles, accumulation, confluences,
-                   formations, faults, edge_classes, upstream_cache,
+                   formations, faults, occurrences, edge_classes, upstream_cache,
                    weights, decay, upstream_scale, sinu_win, slope_win, projected) -> None:
     chain = chains[seg.chain_id]
     mid = seg.mid_m
@@ -219,13 +234,20 @@ def _score_segment(seg, network, chains, profiles, accumulation, confluences,
     upstream_width = morpho.estimate_width(seg.props, max(upstream_len - slope_win, 100.0))
     scores["width_expansion"] = criteria.width_expansion_score(width, upstream_width)
 
-    # --- geologie
-    has_geology = len(formations) > 0
+    # --- geologie et occurrences
+    has_geology = len(formations) > 0 or len(occurrences) > 0
     if has_geology:
         local_classes = edge_classes.get(seg.edge_index, [])
         scores["placer_host"] = criteria.placer_host_score(local_classes)
         contributions = _upstream_contributions(network, seg.edge_index, edge_classes, upstream_scale, upstream_cache)
         scores["upstream_source"] = criteria.upstream_source_score(contributions, upstream_scale)
+        indices = {k for k, _ in contributions}
+        seg.props["indice_amont"] = (
+            "mine aurifere" if "mine_or" in indices else
+            "gite aurifere" if "gite_or" in indices else
+            "lithologie favorable" if "source_forte" in indices else
+            "occurrence non aurifere" if indices & {"mine_autre", "gite_autre"} else
+            "lithologie moderee" if "source_moderee" in indices else None)
     if len(faults):
         scores["fault_proximity"] = criteria.fault_proximity_score(
             faults.distance(seg.geometry), float(decay.get("fault_m", 800)))

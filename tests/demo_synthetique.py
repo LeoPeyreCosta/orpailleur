@@ -22,6 +22,7 @@ from orpailleur import export, pipeline
 from orpailleur.config import Config
 from orpailleur.geo import reproject
 from orpailleur.sources import geology as geo_src
+from orpailleur.sources import gites as gites_src
 from orpailleur.sources import hydro as hydro_src
 
 L93 = "EPSG:2154"
@@ -124,11 +125,23 @@ def synthetic_faults(cfg, bbox, projected_crs):
     return geo_src.FaultLayer([LineString([(X0 - 3000, Y0 - 2400), (X0 + 3000, Y0 - 2600)])])
 
 
+def synthetic_occurrences(cfg, bbox, projected_crs):
+    """Une ancienne mine d'or sur le versant du bief amont."""
+    from shapely.geometry import Point
+    return gites_src.OccurrenceLayer(
+        [Point(X0 + 700, Y0 - 1200), Point(X0 - 900, Y0 - 5200)],
+        ["mine_or", "gite_autre"],
+        ["NOM=Mine du Chalard | SUBSTANCE=Au", "NOM=Indice des Combes | SUBSTANCE=Pb, Zn"],
+    )
+
+
 def run() -> int:
     hydro_src.fetch_network = lambda cfg, bbox: synthetic_network()
     pipeline.ElevationClient = FakeElevation
     geo_src.fetch_formations = synthetic_geology
     geo_src.fetch_faults = synthetic_faults
+    gites_src.fetch = synthetic_occurrences
+    pipeline.gites_src.fetch = synthetic_occurrences
 
     cfg = Config.load()
     bbox = (1.14, 45.44, 1.27, 45.52)

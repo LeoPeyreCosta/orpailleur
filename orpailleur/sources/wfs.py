@@ -11,11 +11,22 @@ import logging
 from typing import Any, Iterator
 
 import requests
+from shapely.geometry import mapping
 
 log = logging.getLogger(__name__)
 
 TIMEOUT = 120
 USER_AGENT = "orpailleur/0.1 (prospection alluvionnaire; open data IGN/BRGM)"
+
+# Formats de sortie tentes dans l'ordre. Le JSON est prefere, mais MapServer
+# (BRGM) le refuse sur la plupart de ses couches : sans repli GML, ni les gites
+# mineraux ni les anciennes mines ne seraient accessibles. None = format par
+# defaut du serveur, presque toujours du GML.
+FORMATS = ["application/json", None, "GML3", "GML2"]
+
+# Memorise le format qui a fonctionne, par (service, couche) : inutile de
+# rejouer la negociation a chaque page.
+_FORMAT_RETENU: dict[tuple[str, str], str | None] = {}
 
 
 class WFSError(RuntimeError):
@@ -23,12 +34,15 @@ class WFSError(RuntimeError):
 
 
 def _bbox_param(bbox: tuple[float, float, float, float], srs: str, version: str) -> str:
-    """WFS 1.1.0+ attend l'ordre lat/lon pour EPSG:4326 ; 1.0.0 attend lon/lat."""
+    """Emprise au format BBOX.
+
+    La norme WFS 1.1.0+ prescrit l'ordre des axes defini par l'EPSG, soit
+    lat/lon pour EPSG:4326. En pratique les serveurs francais interrogeables
+    ici (Geoplateforme, BRGM/MapServer) attendent lon/lat, ce qu'a confirme le
+    sondage : en lat/lon la Geoplateforme renvoie 200 avec zero entite, ce qui
+    est un echec silencieux particulierement trompeur. On envoie donc lon/lat.
+    """
     minx, miny, maxx, maxy = bbox
-    if version.startswith("1.0"):
-        return f"{minx},{miny},{maxx},{maxy},{srs}"
-    if srs.upper().endswith("4326"):
-        return f"{miny},{minx},{maxy},{maxx},{srs}"
     return f"{minx},{miny},{maxx},{maxy},{srs}"
 
 
@@ -82,18 +96,7 @@ def _paginate(
         if extra_params:
             params.update(extra_params)
 
-        response = session.get(url, params=params, timeout=TIMEOUT)
-        if response.status_code != 200:
-            raise WFSError(
-                f"{typename} : HTTP {response.status_code} depuis {url}\n"
-                f"{response.text[:400]}"
-            )
-        try:
-            payload = response.json()
-        except ValueError as exc:  # le serveur a renvoye une ExceptionReport XML
-            raise WFSError(f"{typename} : reponse non-JSON ({response.text[:400]})") from exc
-
-        batch = payload.get("features", [])
+        batch = _demander(session, url, typename, params, bbox)
         if not batch:
             return
         yield batch
@@ -102,6 +105,65 @@ def _paginate(
         if not version.startswith("2.") or len(batch) < page_size:
             return
         start += len(batch)
+
+
+def _demander(session, url, typename, params, bbox) -> list[dict[str, Any]]:
+    """Une page de resultats, en negociant le format de sortie.
+
+    Les serveurs annoncent mal leurs formats : plutot que de lire les
+    capacites, on essaie et on retient ce qui marche.
+    """
+    from . import gml
+
+    cle = (url, typename)
+    candidats = [_FORMAT_RETENU[cle]] if cle in _FORMAT_RETENU else FORMATS
+    derniere_erreur = ""
+
+    for sortie in candidats:
+        essai = dict(params)
+        if sortie:
+            essai["outputFormat"] = sortie
+        else:
+            essai.pop("outputFormat", None)
+
+        response = session.get(url, params=essai, timeout=TIMEOUT)
+        if response.status_code != 200:
+            derniere_erreur = f"HTTP {response.status_code} : {_resume(response.text)}"
+            continue
+
+        texte = response.text
+        if sortie == "application/json" or texte.lstrip()[:1] in "{[":
+            try:
+                payload = response.json()
+            except ValueError:
+                derniere_erreur = f"JSON illisible : {_resume(texte)}"
+                continue
+            if "features" in payload:
+                _FORMAT_RETENU[cle] = sortie
+                return payload["features"]
+            derniere_erreur = f"JSON sans features : {_resume(texte)}"
+            continue
+
+        if "ExceptionReport" in texte or "ServiceException" in texte:
+            derniere_erreur = _resume(texte)
+            continue
+
+        features = gml.parse(texte, bbox_attendue=bbox)
+        if features:
+            _FORMAT_RETENU[cle] = sortie
+            return [{"geometry": mapping(f["geometry"]), "properties": f["properties"]}
+                    for f in features]
+        derniere_erreur = derniere_erreur or "GML sans entite exploitable"
+
+    if derniere_erreur:
+        raise WFSError(f"{typename} : {derniere_erreur}")
+    return []
+
+
+def _resume(texte: str) -> str:
+    """Message serveur debarrasse de son balisage."""
+    import re as _re
+    return _re.sub(r"\s+", " ", _re.sub(r"<[^>]+>", " ", texte)).strip()[:220]
 
 
 def fetch_first_available(

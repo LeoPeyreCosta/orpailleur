@@ -33,13 +33,30 @@ physique du transport sédimentaire est favorable.
 |---|---|---|
 | `slope_break` | Le bief passe-t-il d'une pente raide à une pente calme ? | 0,20 |
 | `meander_inner_bend` | Le tracé forme-t-il un virage propice à un banc de convexité ? | 0,18 |
-| `upstream_source` | Le bassin amont draine-t-il une formation potentiellement aurifère ? | 0,15 |
+| `upstream_source` | Le bassin amont draine-t-il un gîte, une ancienne mine, ou une formation favorable ? | 0,15 |
 | `stream_power_drop` | La puissance spécifique chute-t-elle vers l'aval ? | 0,12 |
 | `confluence` | Le tronçon est-il juste en aval d'une confluence qui compte ? | 0,12 |
 | `width_expansion` | Le lit s'élargit-il après un étranglement ? | 0,08 |
 | `placer_host` | Le lit repose-t-il sur des alluvions, proches du substratum ? | 0,06 |
 | `low_gradient` | La pente locale est-elle dans la plage qui trie sans enfouir ? | 0,05 |
 | `fault_proximity` | Un accident tectonique — donc un filon possible — passe-t-il à proximité ? | 0,04 |
+
+### La hiérarchie des indices amont
+
+Le critère `upstream_source` ne se contente pas de lire la lithologie. Il
+classe les indices par force de preuve :
+
+| Indice en amont | Poids | Pourquoi |
+|---|---|---|
+| Ancienne mine aurifère | 1,00 | minéralisée, assez riche pour être exploitée, et affleurante — donc érodée |
+| Gîte aurifère recensé | 0,95 | minéralisation constatée, pas seulement plausible |
+| Lithologie forte (quartz, cisaillement) | 0,80 | filon plausible, non constaté |
+| Occurrence non aurifère | 0,40-0,50 | district métallifère : plusieurs substances s'associent souvent |
+| Lithologie modérée | 0,45 | encaissant favorable, indice indirect |
+
+Chaque contribution décroît avec la distance amont : une mine d'or à 30 km pèse
+moins qu'une lithologie favorable à 1 km, parce que l'or se disperse et
+s'affine en descendant.
 
 Chaque tronçon exporté porte **ses neuf sous-scores séparément**. Le score
 global n'est jamais une boîte noire : la carte affiche la contribution de
@@ -167,5 +184,8 @@ tests/          banc d'essai synthétique hors ligne
 
 - **IGN — Géoplateforme** : BD TOPO (hydrographie), RGE ALTI (altimétrie),
   orthophotos actuelles et historiques, carte d'état-major, Cassini.
-- **BRGM — geoservices** : cartes géologiques harmonisées, accidents tectoniques.
+- **BRGM — geoservices** : lithologie, objets structuraux, et surtout les
+  **gîtes minéraux** (`GITES_PT`, `GITES_EMP`) et **anciennes mines**
+  (`MINES_PT`, `MINES_EMP`). Ce service tourne sous MapServer et ne sert pas de
+  JSON : le client bascule automatiquement en GML.
 - **OpenStreetMap** : repli hydrographique hors couverture BD TOPO.

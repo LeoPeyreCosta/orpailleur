@@ -143,6 +143,44 @@ def _geologie(rapport: Rapport, cfg, bbox) -> None:
             _lister_couches(rapport, conf["url"], conf.get("version", "1.1.0"), motif)
 
 
+def _occurrences(rapport: Rapport, cfg, bbox) -> None:
+    """Gites et anciennes mines : l'indice le plus direct de l'outil."""
+    from .sources import gites
+
+    conf = cfg.section("sources.occurrences")
+    rapport.titre("4. GITES ET ANCIENNES MINES (BRGM)")
+    if not conf.get("url"):
+        rapport.ligne("  (non configure)")
+        return
+    rapport.ligne(f"  service         {conf['url']}")
+    # Emprise elargie : ces objets sont rares, un carre de 2 km n'en contient
+    # generalement aucun et donnerait un faux negatif.
+    minx, miny, maxx, maxy = bbox
+    marge = 0.2
+    large = (minx - marge, miny - marge, maxx + marge, maxy + marge)
+    rapport.ligne(f"  emprise elargie {','.join(f'{v:.3f}' for v in large)}")
+
+    debut = time.time()
+    try:
+        couche = gites.fetch(cfg, large, "EPSG:2154")
+    except Exception as exc:
+        rapport.resultat(False, type(exc).__name__, str(exc)[:220])
+        return
+
+    if not len(couche):
+        rapport.resultat(False, "aucune occurrence lue",
+                         "couches absentes, ou GML non exploitable")
+        return
+
+    rapport.resultat(True, f"{len(couche)} occurrences en {time.time() - debut:.1f} s",
+                     f"dont {couche.nb_aurifere} auriferes")
+    for etiquette in couche.etiquettes[:6]:
+        rapport.ligne(f"     {etiquette[:150]}")
+    if couche.nb_aurifere == 0:
+        rapport.ligne("  >>> aucune occurrence reconnue comme aurifere : verifier le champ")
+        rapport.ligne("      de substance dans les exemples ci-dessus.")
+
+
 def _lister_couches(rapport: Rapport, url: str, version: str, motif: str) -> None:
     """Sur echec, publie les noms de couches reellement disponibles."""
     from .sources import wfs
@@ -166,7 +204,7 @@ def _analyse_reduite(rapport: Rapport, cfg, bbox) -> None:
     de la simple joignabilite des services."""
     from . import pipeline
 
-    rapport.titre("4. ANALYSE REELLE SUR PETITE EMPRISE")
+    rapport.titre("5. ANALYSE REELLE SUR PETITE EMPRISE")
     rapport.ligne(f"  emprise         {','.join(f'{v:.4f}' for v in bbox)}")
     debut = time.time()
     try:
@@ -222,6 +260,7 @@ def executer(cfg, bbox, chemin: str | Path, avec_analyse: bool = True) -> tuple[
     _hydrographie(rapport, cfg, bbox)
     _altimetrie(rapport, cfg, bbox)
     _geologie(rapport, cfg, bbox)
+    _occurrences(rapport, cfg, bbox)
     if avec_analyse:
         _analyse_reduite(rapport, cfg, bbox)
 

@@ -58,14 +58,28 @@ def placer_host_score(classes: list[str]) -> float:
 def upstream_source_score(contributions: list[tuple[str, float]], scale_m: float) -> float:
     """Presence d'une source primaire potentielle dans le bassin amont.
 
-    `contributions` liste les (classe lithologique, distance amont en m) des
+    `contributions` liste les (classe d'indice, distance amont en m) des
     troncons draines. On retient la meilleure contribution ponderee par la
     distance : l'or alluvionnaire se concentre surtout dans les premiers
     kilometres sous sa source, puis se disperse et s'affine.
     """
     if not contributions:
         return 0.0
-    weights = {"source_forte": 1.0, "source_moderee": 0.55, "placer": 0.15}
+    # Hierarchie explicite des indices. Une mine ou un gite aurifere recense
+    # prime sur toute lecture lithologique : le premier constate une
+    # mineralisation, la seconde ne fait que la rendre plausible. Une mine
+    # prouve en outre que le filon affleurait, donc qu'il a nourri l'erosion.
+    # Une occurrence non aurifere compte quand meme : les districts
+    # metalliferes associent souvent plusieurs substances.
+    weights = {
+        "mine_or": 1.0,
+        "gite_or": 0.95,
+        "source_forte": 0.80,
+        "mine_autre": 0.50,
+        "source_moderee": 0.45,
+        "gite_autre": 0.40,
+        "placer": 0.15,
+    }
     best = 0.0
     for klass, distance in contributions:
         base = weights.get(klass, 0.0)

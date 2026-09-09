@@ -8,6 +8,7 @@ qui couvre le monde entier mais sans largeur ni regime fiables.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 import requests
@@ -79,22 +80,43 @@ def _normalise_bdtopo(feat: dict[str, Any], conf: dict) -> dict[str, Any] | None
 
 
 def _parse_width(props: dict) -> float | None:
-    """La largeur BD TOPO est tantot numerique, tantot une classe textuelle."""
-    value = props.get("largeur") or props.get("largeur_moyenne")
+    """Largeur du lit (m).
+
+    La BD TOPO l'exprime en classes textuelles ("Entre 5 et 15 metres") plutot
+    qu'en valeur. On lit tout champ dont le nom evoque la largeur, on tente
+    d'abord une valeur numerique, puis on extrait les bornes de la classe pour
+    en prendre le milieu -- plus robuste qu'une table de libelles exacts, que la
+    moindre variation d'accent ou de casse mettrait en defaut.
+    """
+    value = None
+    for cle in ("classe_de_largeur", "largeur", "largeur_reelle", "largeur_moyenne"):
+        if props.get(cle) not in (None, ""):
+            value = props[cle]
+            break
+    if value is None:  # dernier recours : n'importe quel champ "largeur"
+        for cle, brut in props.items():
+            if "largeur" in cle.lower() and brut not in (None, ""):
+                value = brut
+                break
     if value in (None, ""):
         return None
+
     try:
         width = float(value)
         return width if width > 0 else None
     except (TypeError, ValueError):
         pass
-    classes = {
-        "entre 0 et 5 m": 2.5,
-        "entre 5 et 15 m": 10.0,
-        "entre 15 et 50 m": 32.5,
-        "plus de 50 m": 60.0,
-    }
-    return classes.get(str(value).strip().lower())
+
+    texte = str(value).lower()
+    if "sans objet" in texte:
+        return None
+    bornes = [float(n) for n in re.findall(r"\d+(?:[.,]\d+)?", texte.replace(",", "."))]
+    if len(bornes) >= 2:
+        return (bornes[0] + bornes[1]) / 2.0
+    if len(bornes) == 1:
+        # "Plus de 50 metres" : on majore raisonnablement.
+        return bornes[0] * 1.2 if "plus" in texte else bornes[0]
+    return None
 
 
 def _parse_int(value) -> int | None:
