@@ -34,6 +34,16 @@ def _bbox_variantes(bbox):
     ]
 
 
+def _rapporter(lignes, typename, version, etiquette, n, apercu):
+    """Compte rendu d'une couche qui repond, avec ses attributs."""
+    lignes.append(f"  [OK] {typename}")
+    lignes.append(f"       WFS {version} | {etiquette} | {n} entites")
+    if apercu:
+        lignes.append(f"       champs : {', '.join(sorted(apercu)[:22])}")
+        extrait = {k: apercu[k] for k in list(apercu)[:8]}
+        lignes.append(f"       exemple : {str(extrait)[:320]}")
+
+
 def _essai(url, typename, bbox_param, srs, version, sortie_json=True):
     """Une requete GetFeature. Retourne (nb_entites, apercu, message)."""
     type_cle = "typeNames" if version.startswith("2.") else "typeName"
@@ -90,26 +100,122 @@ def _capacites(url, version="2.0.0"):
     return kind, noms
 
 
+# Familles de mots-cles servant a trier un catalogue de plusieurs centaines de
+# couches. Le but n'est pas d'etre exhaustif mais de ne rien rater d'utile.
+FAMILLES = {
+    "hydrographie": r"hydro|cours_d_eau|troncon|riviere|plan_d_eau|surface_hydro",
+    "geologie": r"geol|litho|struct|faille|filon|C50|C250|GITE|MINE|BSS",
+    "geochimie": r"geochim|sediment|inventaire|echantillon|analyse|element",
+    "acces": r"route|chemin|sentier|voie|piste",
+    "sol et couvert": r"ocs|occupation|foret|vegetation|corine|clc",
+    "altimetrie": r"alti|mnt|mns|lidar|elevation|rgealti",
+    "administratif": r"commune|departement|limite|parcelle|cadastre",
+}
+
+
+def _catalogue(lignes, libelle, url, version="2.0.0", par_famille=14):
+    """Inventaire des couches publiees, triees par famille de mots-cles.
+
+    Un service peut exposer des centaines de couches ; les parcourir a l'oeil
+    est irrealiste et se limiter a celles qu'on connait deja garantit de ne
+    rien decouvrir. On les trie donc, et l'on garde les premieres de chaque
+    famille utile.
+    """
+    lignes.append(f"  {libelle} — {url}")
+    kind, noms = _capacites(url, version)
+    lignes.append(f"    service : {kind}, {len(noms)} couche(s) publiee(s)")
+    if not noms:
+        return []
+
+    classees = set()
+    for famille, motif in FAMILLES.items():
+        trouves = [n for n in noms if re.search(motif, n, re.I)]
+        classees.update(trouves)
+        if not trouves:
+            continue
+        lignes.append(f"    -- {famille} ({len(trouves)}) --")
+        for nom in trouves[:par_famille]:
+            lignes.append(f"       {nom}")
+        if len(trouves) > par_famille:
+            lignes.append(f"       ... {len(trouves) - par_famille} autres")
+
+    reste = [n for n in noms if n not in classees]
+    if reste:
+        lignes.append(f"    -- hors familles : {len(reste)} couche(s), 12 premieres --")
+        for nom in reste[:12]:
+            lignes.append(f"       {nom}")
+    return noms
+
+
+def _capacites_wmts(lignes, url):
+    """Couches WMTS reellement publiees.
+
+    La carte reference cinq fonds historiques par des noms codes en dur, jamais
+    verifies : une couche renommee se traduirait par des tuiles vides, sans
+    aucun message d'erreur.
+    """
+    attendus = [
+        "GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2",
+        "ORTHOIMAGERY.ORTHOPHOTOS",
+        "ORTHOIMAGERY.ORTHOPHOTOS.1950-1965",
+        "GEOGRAPHICALGRIDSYSTEMS.ETATMAJOR40",
+        "GEOGRAPHICALGRIDSYSTEMS.CASSINI",
+    ]
+    try:
+        r = requests.get(url, params={"SERVICE": "WMTS", "REQUEST": "GetCapabilities"},
+                         timeout=TIMEOUT, headers={"User-Agent": USER_AGENT})
+        r.raise_for_status()
+    except requests.RequestException as exc:
+        lignes.append(f"    [--] GetCapabilities WMTS : {type(exc).__name__}")
+        return
+
+    noms = sorted({m.group(1).strip() for m in
+                   re.finditer(r"<(?:\w+:)?Identifier>([^<]+)</(?:\w+:)?Identifier>", r.text)})
+    lignes.append(f"    {len(noms)} identifiant(s) publie(s)")
+    lignes.append("    -- fonds utilises par la carte --")
+    for attendu in attendus:
+        marque = "OK" if attendu in noms else "ABSENT"
+        lignes.append(f"       [{marque}] {attendu}")
+    anciens = [n for n in noms if re.search(r"1950|ETATMAJOR|CASSINI|HISTO|ANCIEN", n, re.I)]
+    if anciens:
+        lignes.append("    -- toutes les couches historiques disponibles --")
+        for nom in anciens[:20]:
+            lignes.append(f"       {nom}")
+
+
 def _section(lignes, titre):
     lignes += ["", "=" * LARGEUR, titre, "=" * LARGEUR]
 
 
-def _balayer(lignes, url, candidats, bbox, versions=("2.0.0", "1.1.0")):
-    """Teste chaque couche sur toutes les variantes, s'arrete a la 1re reussite."""
+def _balayer(lignes, url, candidats, bbox, versions=("2.0.0", "1.1.0"), connu=None):
+    """Teste chaque couche jusqu'a la premiere reussite.
+
+    `connu` donne la combinaison (version, variante d'axes) deja identifiee sur
+    ce service : l'essayer d'abord evite de rejouer des dizaines de requetes
+    inutiles a chaque couche. Le balayage complet reste le filet de securite.
+    """
     gagnants = []
     for typename in candidats:
         trouve = False
+
+        if connu:
+            version, indice = connu
+            etiquette, bbox_param, srs = _bbox_variantes(bbox)[indice]
+            n, apercu, message = _essai(url, typename, bbox_param, srs, version)
+            if n <= 0:
+                n, apercu, message = _essai(url, typename, bbox_param, srs, version, sortie_json=False)
+            if n > 0:
+                _rapporter(lignes, typename, version, etiquette, n, apercu)
+                gagnants.append((typename, version, etiquette))
+                continue
+
         for version in versions:
             for etiquette, bbox_param, srs in _bbox_variantes(bbox):
                 n, apercu, message = _essai(url, typename, bbox_param, srs, version)
+                if n <= 0:
+                    n, apercu, message = _essai(url, typename, bbox_param, srs, version, sortie_json=False)
                 if n > 0:
-                    lignes.append(f"  [OK] {typename}")
-                    lignes.append(f"       WFS {version} | {etiquette} | {n} entites")
-                    if apercu:
-                        champs = ", ".join(sorted(apercu)[:20])
-                        lignes.append(f"       champs : {champs}")
-                        extrait = {k: apercu[k] for k in list(apercu)[:8]}
-                        lignes.append(f"       exemple : {str(extrait)[:300]}")
+                    _rapporter(lignes, typename, version, etiquette, n, apercu)
                     gagnants.append((typename, version, etiquette))
                     trouve = True
                     break
@@ -121,35 +227,92 @@ def _balayer(lignes, url, candidats, bbox, versions=("2.0.0", "1.1.0")):
     return gagnants
 
 
-# Pistes de donnees repertoriees mais non encore exploitees. La sonde dit
-# lesquelles repondent reellement, ce qu'aucune documentation ne garantit.
+# ---------------------------------------------------------------------------
+# Inventaire des pistes. Tout est declaratif : ajouter une hypothese consiste a
+# ajouter une ligne, sans toucher a la mecanique.
+# ---------------------------------------------------------------------------
+
+# Combinaisons deja identifiees comme fonctionnelles : (version, indice de
+# variante d'axes dans _bbox_variantes). Les essayer en premier evite de
+# rejouer des dizaines de requetes par couche.
+CONNU_IGN = ("2.0.0", 0)     # WFS 2.0, lon,lat + EPSG:4326, sortie JSON
+CONNU_BRGM = ("1.0.0", 0)    # WFS 1.0, lon,lat + EPSG:4326, sortie GML
+
+# Points d'entree BRGM a decouvrir. Un seul est documente ; les autres sont des
+# hypotheses sur la diffusion de la geochimie de l'Inventaire minier.
+ENDPOINTS_BRGM = [
+    ("geologie (connu)", "https://geoservices.brgm.fr/geologie"),
+    ("odmgm", "https://geoservices.brgm.fr/odmgm"),
+    ("geochimie", "https://geoservices.brgm.fr/geochimie"),
+    ("mineral", "https://geoservices.brgm.fr/mineral"),
+    ("risques", "https://geoservices.brgm.fr/risques"),
+    ("inventaire", "https://geoservices.brgm.fr/inventaire"),
+    ("mapsref infoterre", "https://mapsref.brgm.fr/wxs/infoterre/geolfrance"),
+]
+
+# Couches Geoplateforme utiles au modele mais non encore exploitees.
+PISTES_IGN = [
+    ("BDTOPO_V3:surface_hydrographique",
+     "polygone de la surface en eau : largeur reelle du lit, au lieu d'une classe"),
+    ("BDTOPO_V3:troncon_de_route",
+     "accessibilite : distance de chaque cible a l'acces le plus proche"),
+    ("BDTOPO_V3:plan_d_eau",
+     "retenues et etangs, ou l'or s'enfouit sous les fines"),
+    ("BDTOPO_V3:noeud_hydrographique",
+     "confluences declarees, controle de mon nodage geometrique"),
+    ("BDCARTO_V5:troncon_hydrographique",
+     "porte parfois l'ordre de Strahler, substitut de surface de bassin"),
+    ("BDTOPO_V3:zone_d_habitation",
+     "proximite du bati, indicateur d'acces et de gene"),
+]
+
+# Couches BRGM candidates pour la geochimie et les indices.
+PISTES_BRGM = [
+    ("GITES_PT", "gites mineraux, deja exploite"),
+    ("GEOCHIMIE", "hypothese de nom pour la geochimie de l'Inventaire"),
+    ("GEOCHIMIE_SEDIMENT", "idem"),
+    ("SEDIMENT_RUISSEAU", "idem"),
+    ("INVENTAIRE_MINIER", "idem"),
+    ("ECHANTILLON", "idem"),
+    ("C50_P_STRUCT", "objets structuraux ponctuels du 1/50 000"),
+    ("SCAN_F_GEOL50_CATALOG", "emprises des cartes geologiques au 1/50 000"),
+]
+
+# API REST. `chemin_donnees` dit ou lire le nombre d'enregistrements.
 PISTES_REST = [
-    ("Hub'Eau hydrometrie — stations",
+    ("Hub'Eau — stations hydrometriques",
      "https://hubeau.eaufrance.fr/api/v2/hydrometrie/referentiel/stations",
      {"bbox": "1.05,45.35,1.45,45.65", "size": "5", "format": "json"},
-     "debits mesures, pour remplacer l'estimation du bassin par la loi de Hack"),
-    ("Hub'Eau hydrometrie — observations elaborees",
+     "debits mesures, pour calibrer l'estimation du bassin par la loi de Hack"),
+    ("Hub'Eau — debits mensuels moyens",
      "https://hubeau.eaufrance.fr/api/v1/hydrometrie/obs_elab",
      {"code_entite": "Y2102010", "grandeur_hydro_elab": "QmM", "size": "3"},
-     "debits mensuels moyens sur une station"),
-    ("Geoplateforme — altimetrie, ressources disponibles",
+     "module d'une station"),
+    ("Hub'Eau — debits instantanes maximaux (crue)",
+     "https://hubeau.eaufrance.fr/api/v1/hydrometrie/obs_elab",
+     {"code_entite": "Y2102010", "grandeur_hydro_elab": "QIXM", "size": "3"},
+     "l'or ne transite que lorsqu'une crue disloque le pavage : c'est CE debit "
+     "qui gouverne le transport, non le module"),
+    ("Hub'Eau — qualite des cours d'eau (analyses)",
+     "https://hubeau.eaufrance.fr/api/v2/qualite_rivieres/analyse_pc",
+     {"code_departement": "87", "libelle_parametre": "Arsenic", "size": "3"},
+     "l'arsenic est le traceur classique des mineralisations aurifers"),
+    ("Geoplateforme — altimetrie, ressource courante",
      "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json",
      {"lon": "1.203", "lat": "45.512", "resource": "ign_rge_alti_wld", "zonly": "true"},
-     "verifie la ressource courante ; en chercher une issue du LiDAR HD"),
+     "reference : ce que l'outil utilise aujourd'hui"),
+    ("Geoplateforme — altimetrie LiDAR HD",
+     "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json",
+     {"lon": "1.203", "lat": "45.512", "resource": "ign_lidar_hd_mnt", "zonly": "true"},
+     "hypothese de nom : le LiDAR HD a 50 cm affinerait les sections en travers"),
+    ("Geoplateforme — altimetrie, ressources publiees",
+     "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/resources.json",
+     {},
+     "liste des ressources altimetriques disponibles, si le service l'expose"),
 ]
 
-PISTES_WFS = [
-    ("BRGM — service odmgm", "https://geoservices.brgm.fr/odmgm",
-     ["GEOCHIMIE", "SEDIMENT", "ODM"],
-     "geochimie des sediments de ruisseau : 345 000 echantillons analyses"),
-    ("Geoplateforme — routes BD TOPO", "https://data.geopf.fr/wfs/ows",
-     ["BDTOPO_V3:troncon_de_route", "BDTOPO_V3:chemin"],
-     "accessibilite : distance de chaque cible a la route la plus proche"),
-    ("Geoplateforme — hydrographie BD CARTO", "https://data.geopf.fr/wfs/ows",
-     ["BDCARTO_V5:noeud_hydrographique", "BDCARTO_V5:cours_d_eau"],
-     "ordre de Strahler, substitut de surface de bassin"),
-]
-
+# Services de tuiles a verifier.
+WMTS_IGN = "https://data.geopf.fr/wmts"
 
 def _sonder_rest(lignes, libelle, url, params, usage):
     lignes.append(f"  {libelle}")
@@ -180,79 +343,148 @@ def _sonder_rest(lignes, libelle, url, params, usage):
         lignes.append(f"    [OK] {str(data)[:150]}")
 
 
+def _vocabulaire(lignes, url, typenames, bbox, versions, connu, champs_cibles):
+    """Valeurs distinctes prises par les champs de classification.
+
+    Savoir qu'un champ s'appelle "c_gito" ne sert a rien tant qu'on ignore ce
+    qu'il contient. Or c'est de ce vocabulaire que depend la distinction la
+    plus utile du jeu : un gite filonien est une *source* d'or, un ancien
+    travail alluvionnaire est une *preuve* qu'on en a extrait la. Confondre les
+    deux rend toute validation du modele circulaire.
+    """
+    valeurs: dict[str, dict[str, int]] = {}
+    total = 0
+
+    for typename in typenames:
+        version, indice = connu
+        _etq, bbox_param, srs = _bbox_variantes(bbox)[indice]
+        n, _apercu, _msg = _essai(url, typename, bbox_param, srs, version, sortie_json=False)
+        if n <= 0:
+            continue
+        # Reprendre la reponse complete : _essai ne rend qu'un apercu.
+        params = {"SERVICE": "WFS", "VERSION": version, "REQUEST": "GetFeature",
+                  "typeName": typename, "BBOX": bbox_param, "srsName": srs,
+                  "maxFeatures": "400"}
+        try:
+            r = requests.get(url, params=params, timeout=TIMEOUT,
+                             headers={"User-Agent": USER_AGENT})
+            r.raise_for_status()
+        except requests.RequestException as exc:
+            lignes.append(f"    [--] {typename} : {type(exc).__name__}")
+            continue
+
+        from .sources import gml
+        for feat in gml.parse(r.text, bbox_attendue=bbox):
+            total += 1
+            for cle, valeur in (feat.get("properties") or {}).items():
+                if champs_cibles and not any(c in cle.lower() for c in champs_cibles):
+                    continue
+                texte = str(valeur).strip()
+                if not texte or texte in ("0", "-"):
+                    continue
+                valeurs.setdefault(cle, {})
+                valeurs[cle][texte] = valeurs[cle].get(texte, 0) + 1
+
+    if not valeurs:
+        lignes.append("    [--] aucun vocabulaire lisible")
+        return
+
+    lignes.append(f"    {total} occurrence(s) depouillee(s)")
+    for cle in sorted(valeurs):
+        distinctes = sorted(valeurs[cle].items(), key=lambda t: -t[1])
+        lignes.append(f"    -- {cle} ({len(distinctes)} valeur(s) distincte(s)) --")
+        for texte, nombre in distinctes[:14]:
+            lignes.append(f"       {nombre:>4}  {texte[:70]}")
+        if len(distinctes) > 14:
+            lignes.append(f"       ... {len(distinctes) - 14} autre(s)")
+
+
 def executer(chemin: str | Path) -> Path:
-    lignes = [ "=" * LARGEUR, "SONDE DES SERVICES".center(LARGEUR), "=" * LARGEUR ]
+    lignes = ["=" * LARGEUR, "SONDE DES SERVICES".center(LARGEUR), "=" * LARGEUR,
+              "", "Objectif : etablir ce que les services publient reellement, et sous",
+              "quelle combinaison de version, d'axes et de format ils repondent.",
+              "Ce que la documentation annonce s'est revele faux trois fois sur trois."]
 
-    # ---------------------------------------------------------- hydrographie
-    url_ign = "https://data.geopf.fr/wfs/ows"
-    _section(lignes, "A. HYDROGRAPHIE — Geoplateforme IGN")
-    kind, noms = _capacites(url_ign)
-    lignes.append(f"  service : {kind}, {len(noms)} couches publiees")
-    interessants = [n for n in noms
-                    if re.search(r"hydro|cours_d_eau|troncon|eau", n, re.I)][:25]
-    lignes.append("  couches liees a l'eau :")
-    for n in interessants:
-        lignes.append(f"    - {n}")
-    if not interessants and noms:
-        lignes.append("    (aucune ; 25 premieres couches publiees :)")
-        for n in noms[:25]:
-            lignes.append(f"    - {n}")
-
-    candidats = list(dict.fromkeys(
-        ["BDTOPO_V3:troncon_hydrographique", "BDTOPO_V3:cours_d_eau"] + interessants))
+    # ------------------------------------------------- A. catalogues
+    _section(lignes, "A. CATALOGUES — ce que les services publient")
     lignes.append("")
-    lignes.append("  balayage (couche x version x ordre d'axes) :")
-    _balayer(lignes, url_ign, candidats, BBOX_SERREE)
-
-    # --------------------------------------------------------------- geologie
-    url_brgm = "https://geoservices.brgm.fr/geologie"
-    _section(lignes, "B. GEOLOGIE — BRGM")
-    kind, noms = _capacites(url_brgm, "1.1.0")
-    lignes.append(f"  service : {kind}, {len(noms)} couches publiees")
-
-    prioritaires = ["GITES_PT", "GITES_EMP", "MINES_PT", "MINES_EMP",
-                    "LITHO_1M_SIMPLIFIEE", "C50_L_DIVERS", "C50_P_STRUCT",
-                    "C50_L_ISOVAL", "C50_P_DIVERS"]
+    _catalogue(lignes, "Geoplateforme IGN", "https://data.geopf.fr/wfs/ows", "2.0.0")
     lignes.append("")
-    lignes.append("  gites et mines (emprise large, ces objets sont rares) :")
-    _balayer(lignes, url_brgm, ["GITES_PT", "GITES_EMP", "MINES_PT", "MINES_EMP"],
-             BBOX_LARGE, versions=("1.1.0", "2.0.0"))
-    lignes.append("")
-    lignes.append("  lithologie et structures (emprise serree) :")
-    _balayer(lignes, url_brgm,
-             ["LITHO_1M_SIMPLIFIEE", "C50_L_DIVERS", "C50_P_STRUCT", "C50_L_ISOVAL", "C50_P_DIVERS"],
-             BBOX_SERREE, versions=("1.1.0", "2.0.0"))
 
-    autres = [n for n in noms if n not in prioritaires
-              and re.search(r"geol|litho|struct|filon|C50|C250", n, re.I)][:30]
-    if autres:
-        lignes.append("")
-        lignes.append("  autres couches geologiques publiees :")
-        for n in autres:
-            lignes.append(f"    - {n}")
-
-    # ------------------------------------------------------ pistes nouvelles
-    _section(lignes, "C. PISTES DE DONNEES NON ENCORE EXPLOITEES")
-    lignes.append("  Ces sources enrichiraient le modele ; reste a savoir si elles repondent.")
+    lignes.append("  Points d'entree BRGM (un seul est documente, les autres sont des")
+    lignes.append("  hypotheses sur la diffusion de la geochimie de l'Inventaire minier) :")
     lignes.append("")
-    for libelle, url, typenames, usage in PISTES_WFS:
-        lignes.append(f"  {libelle}")
-        lignes.append(f"    {usage}")
-        kind, noms = _capacites(url, "1.1.0")
-        if noms:
-            interessants = [n for n in noms if re.search(r"geochim|sediment|route|chemin|hydro", n, re.I)][:12]
-            lignes.append(f"    service : {kind}, {len(noms)} couches"
-                          + (f", dont : {', '.join(interessants)}" if interessants else ""))
-        else:
-            lignes.append(f"    service : {kind}")
-        _balayer(lignes, url, typenames, BBOX_SERREE, versions=("2.0.0", "1.1.0", "1.0.0"))
+    for libelle, url in ENDPOINTS_BRGM:
+        _catalogue(lignes, f"BRGM {libelle}", url, "1.1.0", par_famille=18)
         lignes.append("")
 
+    # ------------------------------------------------- B. fonds de carte
+    _section(lignes, "B. FONDS DE CARTE — verification des couches WMTS")
+    lignes.append("  La carte reference cinq fonds par des noms codes en dur, jamais")
+    lignes.append("  verifies : une couche renommee donne des tuiles vides sans erreur.")
+    lignes.append("")
+    _capacites_wmts(lignes, WMTS_IGN)
+
+    # ------------------------------------------------- C. sources en service
+    _section(lignes, "C. SOURCES EN SERVICE — controle de non-regression")
+    lignes.append("")
+    _balayer(lignes, "https://data.geopf.fr/wfs/ows",
+             ["BDTOPO_V3:troncon_hydrographique"], BBOX_SERREE, connu=CONNU_IGN)
+    lignes.append("")
+    _balayer(lignes, "https://geoservices.brgm.fr/geologie",
+             ["LITHO_1M_SIMPLIFIEE", "C50_L_DIVERS"], BBOX_SERREE,
+             versions=("1.0.0", "1.1.0", "2.0.0"), connu=CONNU_BRGM)
+    lignes.append("")
+    lignes.append("  Gites et mines (emprise large, ces objets sont rares) :")
+    _balayer(lignes, "https://geoservices.brgm.fr/geologie",
+             ["GITES_PT", "MINES_PT"], BBOX_LARGE,
+             versions=("1.0.0", "1.1.0", "2.0.0"), connu=CONNU_BRGM)
+
+    # ------------------------------------------------- D. pistes WFS
+    _section(lignes, "D. PISTES WFS — couches utiles non encore exploitees")
+    lignes.append("")
+    lignes.append("  Geoplateforme IGN :")
+    for typename, usage in PISTES_IGN:
+        lignes.append(f"    . {typename} — {usage}")
+    lignes.append("")
+    _balayer(lignes, "https://data.geopf.fr/wfs/ows",
+             [t for t, _ in PISTES_IGN], BBOX_SERREE, connu=CONNU_IGN)
+
+    lignes.append("")
+    lignes.append("  BRGM (hypotheses de nommage pour la geochimie) :")
+    for typename, usage in PISTES_BRGM:
+        lignes.append(f"    . {typename} — {usage}")
+    lignes.append("")
+    _balayer(lignes, "https://geoservices.brgm.fr/geologie",
+             [t for t, _ in PISTES_BRGM], BBOX_LARGE,
+             versions=("1.0.0", "1.1.0"), connu=CONNU_BRGM)
+
+    # ------------------------------------------------- E. vocabulaire
+    _section(lignes, "E. VOCABULAIRE DES GITES ET MINES")
+    lignes.append("  Connaitre le nom d'un champ ne sert a rien tant qu'on ignore ce qu'il")
+    lignes.append("  contient. La distinction decisive est celle-ci : un gite filonien est")
+    lignes.append("  une SOURCE d'or, un ancien travail alluvionnaire est une PREUVE qu'on")
+    lignes.append("  en a extrait sur place. Les confondre rend toute validation du modele")
+    lignes.append("  circulaire, puisque le score utilise deja les gites en entree.")
+    lignes.append("")
+    _vocabulaire(lignes, "https://geoservices.brgm.fr/geologie",
+                 ["GITES_PT", "MINES_PT"], BBOX_LARGE,
+                 ("1.0.0", "1.1.0"), CONNU_BRGM,
+                 champs_cibles=("type", "morpho", "gito", "group", "subst",
+                                "statut", "exploit", "taille", "potentiel",
+                                "production", "ressource", "unite"))
+
+    # ------------------------------------------------- F. API REST
+    _section(lignes, "F. API REST")
+    lignes.append("")
     for libelle, url, params, usage in PISTES_REST:
         _sonder_rest(lignes, libelle, url, params, usage)
         lignes.append("")
 
-    lignes += ["", "=" * LARGEUR, "Rapport a renvoyer tel quel.", ""]
+    lignes += ["=" * LARGEUR,
+               "Rapport a renvoyer tel quel, y compris les sections en echec :",
+               "un service qui refuse renseigne autant qu'un service qui repond.",
+               ""]
 
     chemin = Path(chemin)
     chemin.parent.mkdir(parents=True, exist_ok=True)

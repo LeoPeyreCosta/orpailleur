@@ -163,10 +163,18 @@ def synthetic_faults(cfg, bbox, projected_crs):
 def synthetic_occurrences(cfg, bbox, projected_crs):
     """Une ancienne mine d'or sur le versant du bief amont."""
     from shapely.geometry import Point
+    stem = main_stem()
+    # Deux sources primaires sur les versants, et un ancien travail
+    # alluvionnaire dans le bief aval : ce dernier sert de temoin a la
+    # validation, jamais d'entree au calcul.
+    travail = stem.interpolate(4200.0)
     return gites_src.OccurrenceLayer(
-        [Point(X0 + 700, Y0 - 1200), Point(X0 - 900, Y0 - 5200)],
-        ["mine_or", "gite_autre"],
-        ["NOM=Mine du Chalard | SUBSTANCE=Au", "NOM=Indice des Combes | SUBSTANCE=Pb, Zn"],
+        [Point(X0 + 700, Y0 - 1200), Point(X0 - 900, Y0 - 5200),
+         Point(travail.x + 25, travail.y)],
+        ["mine_or", "gite_autre", "mine_or"],
+        ["NOM=Mine du Chalard | SUBSTANCE=Au | TYPE=Filon",
+         "NOM=Indice des Combes | SUBSTANCE=Pb, Zn",
+         "NOM=Sagnes aval | SUBSTANCE=Au | TYPE=Placer alluvionnaire"],
     )
 
 

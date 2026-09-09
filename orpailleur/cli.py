@@ -70,6 +70,16 @@ def build_parser() -> argparse.ArgumentParser:
     diag.add_argument("--sans-analyse", action="store_true",
                       help="se limiter a la joignabilite des services")
 
+    valid = sub.add_parser("valider",
+                           help="confronte le modele aux anciens travaux alluvionnaires connus")
+    valid.add_argument("--entree", required=True, help="GeoJSON produit par 'analyser'")
+    valid.add_argument("--gites", default=None,
+                       help="couche des gites (defaut : <entree>-gites.geojson)")
+    valid.add_argument("--champ", default="piegeage",
+                       choices=["piegeage", "score", "disponibilite"],
+                       help="champ evalue. 'piegeage' par defaut : il ne doit rien "
+                            "a la geologie, donc l'evaluation n'est pas circulaire")
+
     sonde = sub.add_parser("sonder",
                            help="explore les couches WFS reellement disponibles et utilisables")
     sonde.add_argument("--sortie", default="sonde.txt", help="fichier de rapport produit")
@@ -93,7 +103,32 @@ def main(argv: list[str] | None = None) -> int:
         return _diagnostic(cfg, args)
     if args.command == "sonder":
         return _sonder(args)
+    if args.command == "valider":
+        return _valider(args)
     return _analyse(cfg, args)
+
+
+def _valider(args) -> int:
+    from . import validation
+
+    entree = Path(args.entree)
+    gites = Path(args.gites) if args.gites else entree.with_name(entree.stem + "-gites.geojson")
+    if not entree.exists():
+        print(f"Fichier de resultats introuvable : {entree}", file=sys.stderr)
+        return 2
+    if not gites.exists():
+        print(f"Couche de gites introuvable : {gites}\n"
+              "Relancez 'analyser' : elle est produite a cote du fichier principal.",
+              file=sys.stderr)
+        return 2
+
+    try:
+        resultat = validation.evaluer(entree, gites, champ=args.champ)
+    except ValueError as exc:
+        print(f"Evaluation impossible : {exc}", file=sys.stderr)
+        return 1
+    print(validation.rendre(resultat))
+    return 0
 
 
 def _sonder(args) -> int:

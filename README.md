@@ -178,6 +178,38 @@ Options utiles :
 | `--config mon.yml` | pondération et sources personnalisées |
 | `-v` | journal détaillé |
 
+### Évaluer le modèle
+
+```bash
+python -m orpailleur.cli valider --entree front/data/saint-yrieix.geojson
+```
+
+Confronte le modèle aux **anciens travaux alluvionnaires** connus du BRGM :
+des endroits où l'on a réellement extrait de l'or du lit.
+
+Le piège de tout auto-test est ici la circularité, puisque le score utilise
+les gîtes en entrée. La commande l'évite de deux façons. Elle sépare les rôles
+— un gîte filonien est une *source*, information dont le modèle se sert
+légitimement ; un travail alluvionnaire est une *preuve*, qui doit rester hors
+du calcul. Et elle évalue par défaut le facteur `piegeage` seul, qui ne doit
+rien à la géologie : s'il classe les anciens travaux au-dessus du lot, la
+géomorphologie capte quelque chose de réel.
+
+Le compte rendu donne le rang médian des témoins (0,5 = hasard) et le gain par
+rapport au hasard dans le décile supérieur — et rappelle qu'en dessous d'une
+dizaine de témoins, rien n'est statistiquement fondé.
+
+### Sonder les services
+
+```bash
+python -m orpailleur.cli sonder --sortie sonde.txt
+```
+
+Inventorie ce que les services publient réellement — catalogues de couches,
+identifiants WMTS, vocabulaire des nomenclatures, API REST — et sous quelle
+combinaison de version, d'ordre d'axes et de format ils répondent. Ce que la
+documentation annonce s'est révélé faux trois fois sur trois dans ce projet.
+
 Sans réseau, un jeu de démonstration synthétique permet de découvrir la carte :
 
 ```bash
