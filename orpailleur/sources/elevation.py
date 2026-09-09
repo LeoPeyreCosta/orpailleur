@@ -30,6 +30,19 @@ class ElevationClient:
         self.session = requests.Session()
         self.session.headers["User-Agent"] = "orpailleur/0.1"
         self._cache: dict[tuple[float, float], float | None] = {}
+        # Les incidents sont comptes plutot que journalises un par un : sur un
+        # reseau de plusieurs milliers de troncons, un avertissement par lot
+        # noierait la sortie sans rien apprendre de plus.
+        self.lots_en_echec = 0
+        self.lots_total = 0
+        self.points_manquants = 0
+
+    def bilan(self) -> str:
+        """Resume des incidents, a journaliser une fois l'acquisition terminee."""
+        if not self.lots_en_echec:
+            return f"Altimetrie : {self.lots_total} lots, aucun incident."
+        return (f"Altimetrie : {self.lots_en_echec}/{self.lots_total} lots en echec, "
+                f"{self.points_manquants} points sans altitude.")
 
     def elevations(self, points_wgs84: Sequence[tuple[float, float]]) -> list[float | None]:
         """Altitudes (m) pour une liste de (lon, lat). None si hors couverture."""
@@ -58,12 +71,14 @@ class ElevationClient:
             "measures": "false",
             "zonly": "true",
         }
+        self.lots_total += 1
         try:
-            response = self.session.get(self.url, params=params, timeout=90)
-            response.raise_for_status()
-            payload = response.json()
+            payload = self._appel(params)
         except (requests.RequestException, ValueError) as exc:
-            log.warning("Service altimetrique indisponible sur ce lot (%s) : altitudes manquantes.", exc)
+            self.lots_en_echec += 1
+            self.points_manquants += len(batch)
+            if self.lots_en_echec == 1:  # detailler le premier, compter les suivants
+                log.warning("Service altimetrique : premier lot en echec (%s).", str(exc)[:200])
             return [None] * len(batch)
 
         values = payload.get("elevations") or []
@@ -79,9 +94,34 @@ class ElevationClient:
             out.append(None if z <= self.nodata + 1 else z)
 
         if len(out) != len(batch):
-            log.warning("Reponse altimetrique de taille inattendue (%d vs %d).", len(out), len(batch))
-            out = (out + [None] * len(batch))[:len(batch)]
+            # Un ecart de taille signifie que la correspondance point<->altitude
+            # n'est plus garantie. Tronquer produirait des altitudes decalees,
+            # donc des pentes fausses : on prefere declarer le lot inconnu.
+            self.lots_en_echec += 1
+            self.points_manquants += len(batch)
+            if self.lots_en_echec == 1:
+                log.warning("Reponse altimetrique de taille inattendue (%d pour %d points) : "
+                            "lot ignore pour ne pas decaler le profil.", len(out), len(batch))
+            return [None] * len(batch)
         return out
+
+    def _appel(self, params: dict) -> dict:
+        """Un appel, avec une seconde tentative en cas d'incident passager.
+
+        Une analyse un peu large enchaine des centaines de lots ; un unique
+        incident reseau ou une limitation momentanee ne doit pas creuser un
+        trou definitif dans le profil.
+        """
+        for tentative in (1, 2):
+            try:
+                response = self.session.get(self.url, params=params, timeout=90)
+                response.raise_for_status()
+                return response.json()
+            except (requests.RequestException, ValueError):
+                if tentative == 2:
+                    raise
+                time.sleep(1.0)
+        return {}
 
     def profile_along(self, line_projected, projected_crs: str, step_m: float):
         """Echantillonne une ligne projetee et retourne (distances, altitudes)."""

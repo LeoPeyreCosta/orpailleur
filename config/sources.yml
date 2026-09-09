@@ -40,7 +40,11 @@ sources:
 
   elevation:
     provider: ign_elevation_api
-    url: "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevationLine.json"
+    # Service ALTIMETRIQUE PONCTUEL. Ne pas confondre avec elevationLine.json,
+    # qui calcule un profil le long d'une ligne : celui-ci reechantillonne et
+    # renvoie un point de plus que demande, decalant les altitudes par rapport
+    # aux distances, et refuse un lot d'un seul point (une ligne en exige deux).
+    url: "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json"
     resource: "ign_rge_alti_wld"   # RGE ALTI, 1 m a 5 m selon la couverture
     max_points_per_request: 190    # l'API plafonne le nombre de points par appel
     request_pause_s: 0.2           # politesse envers le service

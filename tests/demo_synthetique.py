@@ -98,6 +98,9 @@ class FakeElevation:
         self.calls += len(points)
         return [self._z(lon, lat) for lon, lat in points]
 
+    def bilan(self) -> str:
+        return f"Altimetrie synthetique : {self.calls} points evalues."
+
     def profile_along(self, line, projected_crs, step_m):
         length = line.length
         n = max(2, int(length // step_m) + 1)

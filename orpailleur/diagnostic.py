@@ -134,7 +134,16 @@ def _altimetrie(rapport: Rapport, cfg, bbox) -> None:
     points = [centre, (centre[0] + 0.002, centre[1]), (centre[0], centre[1] + 0.002)]
     debut = time.time()
     try:
-        zs = ElevationClient(cfg).elevations(points)
+        client = ElevationClient(cfg)
+        # Un lot d'un seul point : cas que le service de profil rejetait par un
+        # 400, alors qu'il survient des qu'un decoupage tombe juste.
+        solo = client.elevations([centre])
+        if solo and solo[0] is not None:
+            rapport.resultat(True, "lot d'un seul point accepte", f"{solo[0]:.1f} m")
+        else:
+            rapport.resultat(False, "lot d'un seul point refuse",
+                             "point d'entree inadapte aux requetes ponctuelles")
+        zs = client.elevations(points)
         connues = [z for z in zs if z is not None]
         if connues:
             rapport.resultat(True, f"{len(connues)}/{len(points)} altitudes en {time.time() - debut:.1f} s",

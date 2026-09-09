@@ -62,6 +62,7 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     if elevation:
         log.info("Altitude des extremites (%d troncons)...", len(network.edges))
         network.orient_by_elevation(_endpoint_elevations(network, elevation, projected))
+        log.info("%s", elevation.bilan())
     else:
         log.warning("Altimetrie desactivee : orientation laissee au sens de numerisation.")
 
@@ -82,6 +83,7 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         for cid in sorted(utiles):
             distances, zs = elevation.profile_along(chains[cid].geometry, projected, step)
             profiles[cid] = prof_mod.LongProfile(distances, zs)
+        log.info("%s", elevation.bilan())
 
     # 5. Geologie -----------------------------------------------------------
     formations = geo_src.GeologyLayer([], [], [])
