@@ -15,9 +15,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from shapely.geometry import Point
+from shapely.geometry import Point, box
 
-from .geo import bbox_to, feature, reproject
+from .geo import bbox_elargie, bbox_to, feature, reproject
 from .geom import morphometry as morpho
 from .geom import network as net_mod
 from .geom import profile as prof_mod
@@ -39,10 +39,19 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     sinu_win = float(cfg.get("segmentation.sinuosity_window_m", 600))
     slope_win = float(cfg.get("segmentation.slope_window_m", 400))
     snap = float(cfg.get("segmentation.node_snap_m", 2.0))
+    marge = float(cfg.get("segmentation.marge_amont_m", 6000))
+
+    # Emprise elargie : la source primaire d'un troncon est presque toujours
+    # hors de la fenetre demandee, puisqu'elle est en amont. Tout est acquis
+    # large, seuls les troncons de la fenetre sont scores et rendus.
+    bbox_large = bbox_elargie(bbox_wgs84, marge, projected)
+    interet = box(*bbox_to(bbox_wgs84, geographic, projected))
+    if marge > 0:
+        log.info("Emprise elargie de %.0f m pour capter les bassins amont.", marge)
 
     # 1. Reseau -------------------------------------------------------------
     log.info("Acquisition du reseau hydrographique...")
-    raw = hydro_src.fetch_network(cfg, bbox_wgs84)
+    raw = hydro_src.fetch_network(cfg, bbox_large)
     if not raw:
         raise RuntimeError("Aucun cours d'eau trouve sur cette emprise.")
     feats = hydro_src.explode_to_projected(raw, geographic, projected)
@@ -63,11 +72,15 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         raise RuntimeError("La segmentation n'a produit aucun troncon.")
 
     # 4. Profils en long ----------------------------------------------------
+    # Un brin entierement hors de la fenetre ne sert qu'a la topologie amont :
+    # inutile d'interroger le service altimetrique pour lui.
+    utiles = {cid for cid, chain in enumerate(chains) if chain.geometry.intersects(interet)}
     profiles: dict[int, prof_mod.LongProfile] = {}
     if elevation:
-        log.info("Profils en long sur %d brins...", len(chains))
-        for cid, chain in enumerate(chains):
-            distances, zs = elevation.profile_along(chain.geometry, projected, step)
+        log.info("Profils en long sur %d brins (%d hors fenetre ignores)...",
+                 len(utiles), len(chains) - len(utiles))
+        for cid in sorted(utiles):
+            distances, zs = elevation.profile_along(chains[cid].geometry, projected, step)
             profiles[cid] = prof_mod.LongProfile(distances, zs)
 
     # 5. Geologie -----------------------------------------------------------
@@ -76,10 +89,10 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     occurrences = gites_src.OccurrenceLayer([], [], [])
     if with_geology:
         log.info("Acquisition de la geologie BRGM...")
-        formations = geo_src.fetch_formations(cfg, bbox_wgs84, projected)
-        faults = geo_src.fetch_faults(cfg, bbox_wgs84, projected)
+        formations = geo_src.fetch_formations(cfg, bbox_large, projected)
+        faults = geo_src.fetch_faults(cfg, bbox_large, projected)
         log.info("Acquisition des gites et anciennes mines...")
-        occurrences = gites_src.fetch(cfg, bbox_wgs84, projected)
+        occurrences = gites_src.fetch(cfg, bbox_large, projected)
 
     rayon = float(cfg.get("sources.occurrences.rayon_versant_m", 2000))
     edge_classes = _edge_classes(network, formations, occurrences, rayon)
@@ -91,18 +104,23 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     upstream_scale = float(decay.get("upstream_source_m", 15000))
     upstream_cache: dict[int, list[tuple[str, float]]] = {}
 
-    for seg in segments:
+    retenus = [s for s in segments if s.geometry.intersects(interet)]
+    log.info("Scoring de %d troncons dans la fenetre (%d hors fenetre servent la topologie).",
+             len(retenus), len(segments) - len(retenus))
+
+    for seg in retenus:
         _score_segment(
             seg, network, chains, profiles, accumulation, confluences,
             formations, faults, occurrences, edge_classes, upstream_cache,
             weights, decay, upstream_scale, sinu_win, slope_win, projected,
         )
 
-    model.rank(segments, float(cfg.get("scoring.target_threshold", 0.55)))
+    model.rank(retenus, float(cfg.get("scoring.target_threshold", 0.55)))
     return {
-        "segments": segments,
+        "segments": retenus,
         "network": network,
         "chains": chains,
+        "n_segments_total": len(segments),
         "n_formations": len(formations),
         "n_faults": len(faults),
         "n_occurrences": len(occurrences),

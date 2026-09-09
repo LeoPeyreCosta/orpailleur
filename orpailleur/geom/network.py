@@ -176,8 +176,67 @@ class Network:
                         queue.append((up, new_dist))
 
 
+def node(features: list[dict[str, Any]], tolerance_m: float = 2.0) -> list[dict[str, Any]]:
+    """Decoupe les lignes la ou une autre ligne vient s'y raccorder.
+
+    Un graphe ne se raccorde qu'aux extremites. Si un affluent aboutit au
+    milieu de la geometrie du drain principal -- cas courant en OSM, et
+    possible apres fusion de troncons -- la confluence n'existe simplement pas
+    pour l'algorithme : ni jonction detectee, ni cumul amont transmis. On
+    injecte donc un sommet, et on scinde, a chaque point de raccordement.
+    """
+    from shapely.strtree import STRtree
+
+    lignes = [f["geometry"] for f in features]
+    if not lignes:
+        return features
+    arbre = STRtree(lignes)
+
+    extremites = [Point(l.coords[0]) for l in lignes] + [Point(l.coords[-1]) for l in lignes]
+
+    # Pour chaque ligne, les abscisses ou une extremite etrangere se pose.
+    coupures: dict[int, set[float]] = {}
+    for point in extremites:
+        for idx in arbre.query(point.buffer(tolerance_m)):
+            idx = int(idx)
+            ligne = lignes[idx]
+            if ligne.distance(point) > tolerance_m:
+                continue
+            abscisse = ligne.project(point)
+            # Ni au debut ni a la fin : la se trouve deja un noeud.
+            if tolerance_m < abscisse < ligne.length - tolerance_m:
+                coupures.setdefault(idx, set()).add(abscisse)
+
+    if not coupures:
+        return features
+
+    from .segmentation import _substring
+
+    sortie: list[dict[str, Any]] = []
+    ajoutees = 0
+    for i, feat in enumerate(features):
+        points = sorted(coupures.get(i, ()))
+        if not points:
+            sortie.append(feat)
+            continue
+        bornes = [0.0] + points + [lignes[i].length]
+        morceaux = 0
+        for debut, fin in zip(bornes[:-1], bornes[1:]):
+            portion = _substring(lignes[i], debut, fin)
+            if portion is None or portion.length < 0.5:
+                continue
+            sortie.append({"geometry": portion, "properties": dict(feat.get("properties", {}))})
+            morceaux += 1
+        ajoutees += max(0, morceaux - 1)
+
+    log.info("Nodage : %d raccordements en milieu de ligne, %d troncons ajoutes.",
+             sum(len(v) for v in coupures.values()), ajoutees)
+    return sortie
+
+
 def build(features: list[dict[str, Any]], snap_m: float = 2.0) -> Network:
     """Construit le reseau a partir de features projetees {geometry, properties}."""
+    features = node(features, tolerance_m=snap_m)
     edges = [
         Edge(index=i, geometry=f["geometry"], props=dict(f.get("properties", {})))
         for i, f in enumerate(features)

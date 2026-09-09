@@ -90,3 +90,12 @@ def feature(geom, properties: dict[str, Any]) -> dict[str, Any]:
 
 def geom_of(feat: dict[str, Any]):
     return shape(feat["geometry"])
+
+
+def bbox_elargie(bbox_wgs84, marge_m: float, projected: str = "EPSG:2154"):
+    """Dilate une emprise WGS84 d'une marge metrique, via un CRS projete."""
+    if marge_m <= 0:
+        return tuple(bbox_wgs84)
+    minx, miny, maxx, maxy = bbox_to(bbox_wgs84, "EPSG:4326", projected)
+    large = (minx - marge_m, miny - marge_m, maxx + marge_m, maxy + marge_m)
+    return bbox_to(large, projected, "EPSG:4326")

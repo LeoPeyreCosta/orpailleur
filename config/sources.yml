@@ -14,6 +14,13 @@ segmentation:
   slope_window_m: 400        # fenetre amont pour la detection de rupture de pente
   node_snap_m: 2.0           # tolerance de raccordement des extremites du reseau
 
+  # Marge amont. Le bassin qui alimente un troncon deborde presque toujours de
+  # l'emprise demandee : chercher la source primaire a l'interieur de la fenetre
+  # revient a la chercher la ou elle n'est justement pas. Reseau, geologie et
+  # gites sont donc acquis sur une emprise elargie, mais seuls les troncons
+  # situes dans l'emprise demandee sont scores et exportes.
+  marge_amont_m: 6000
+
 sources:
 
   hydrography:
@@ -54,7 +61,8 @@ sources:
       - "C50_L_DIVERS"
     # Champs ou chercher la description lithologique (le premier trouve est lu).
     description_fields:
-      ["DESCR", "DESCRIPTION", "LITHOLOGIE", "NOTATION", "NOTA", "LEGENDE", "DESCR_LITHO"]
+      ["DESCR", "DESCRIPTION", "LITHOLOGIE", "TYPE", "CODE_GEOL",
+       "NOTATION", "NOTA", "LEGENDE", "DESCR_LITHO"]
 
   # Gites mineraux et anciennes mines. C'est l'indice le plus direct dont
   # dispose l'outil : une lithologie favorable rend un filon possible, un gite

@@ -167,6 +167,12 @@ tests/          banc d'essai synthétique hors ligne
 
 ## Limites à connaître
 
+- Le réseau, la géologie et les gîtes sont acquis sur une emprise **élargie de
+  6 km** (`segmentation.marge_amont_m`), parce que la source primaire d'un
+  tronçon est presque toujours en amont, donc hors de la fenêtre demandée.
+  Seuls les tronçons de la fenêtre sont scorés et exportés. Un bassin versant
+  s'étendant au-delà de cette marge reste tronqué : pour un secteur alimenté de
+  très loin, élargir l'emprise demandée.
 - Le score est **absolu**, pas relatif à l'emprise : une zone médiocre ne
   produit pas de bonnes cibles par simple effet de classement.
 - La largeur du lit est souvent estimée par une relation empirique quand la
