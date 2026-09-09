@@ -69,7 +69,30 @@ def placer_host_score(classes: list[str]) -> float:
     return 0.25
 
 
-def upstream_source_score(contributions: list[tuple[str, float]], scale_m: float) -> float:
+def dilution(bassin_source_m: float, bassin_local_m: float, exposant: float = 0.5) -> float:
+    """Attenuation de la teneur par dilution dans le sediment sterile.
+
+    L'or ne disparait pas en voyageant : les mesures de perte de masse par
+    abrasion sont de l'ordre de 0,01 a 0,1 % par kilometre, negligeables a
+    l'echelle d'un bassin. Ce qui fait chuter la teneur vers l'aval, c'est le
+    volume croissant de sediment sterile dans lequel une quantite d'or
+    inchangee se repartit. La bonne variable n'est donc pas la distance
+    parcourue mais le rapport des bassins draines.
+
+    L'exposant amortit la dilution stricte (exposant 1). L'or est une charge de
+    fond dense qui retarde sur le sediment leger et se concentre dans le lit au
+    lieu de se melanger comme un traceur passif : il se dilue moins vite que le
+    volume ne croit. La valeur par defaut est un compromis assume, non une
+    mesure.
+    """
+    if bassin_local_m <= 0 or bassin_source_m <= 0:
+        return 1.0
+    return min(1.0, (bassin_source_m / bassin_local_m) ** exposant)
+
+
+def upstream_source_score(contributions: list[tuple[str, float]], scale_m: float,
+                          bassin_local_m: float | None = None,
+                          exposant_dilution: float = 0.5) -> float:
     """Presence d'une source primaire potentielle dans le bassin amont.
 
     `contributions` liste les (classe d'indice, distance amont en m) des
@@ -95,11 +118,18 @@ def upstream_source_score(contributions: list[tuple[str, float]], scale_m: float
         "placer": 0.15,
     }
     best = 0.0
-    for klass, distance in contributions:
+    for contribution in contributions:
+        klass, distance = contribution[0], contribution[1]
         base = weights.get(klass, 0.0)
         if base <= 0:
             continue
-        best = max(best, base * _decay(distance, scale_m))
+        note = base * _decay(distance, scale_m)
+        # Bassin draine au point ou la source alimente le reseau, quand il est
+        # connu : sans lui on ne module pas plutot que de deviner.
+        bassin_source = contribution[2] if len(contribution) > 2 else None
+        if bassin_source is not None and bassin_local_m:
+            note *= dilution(bassin_source, bassin_local_m, exposant_dilution)
+        best = max(best, note)
     return round(min(1.0, best), 4)
 
 

@@ -144,8 +144,17 @@ scoring:
   decay:
     confluence_m: 400
     fault_m: 800
-    upstream_source_m: 15000   # l'or alluvionnaire se concentre surtout dans
-                               # les premiers kilometres sous la source primaire
+    upstream_source_m: 25000   # portee de l'indice amont. Plus longue qu'il n'y
+                               # parait, car la chute de teneur vers l'aval est
+                               # desormais portee par la dilution ci-dessous et
+                               # non plus par cette seule distance.
+
+  # Dilution de la teneur dans le sediment sterile. L'or ne se detruit pas en
+  # voyageant (0,01 a 0,1 % de masse par km) : sa teneur chute parce qu'une
+  # quantite inchangee se repartit dans un volume croissant. L'exposant 1
+  # correspondrait a une dilution stricte ; on l'amortit car l'or, charge de
+  # fond dense, retarde sur le sediment leger et se concentre dans le lit.
+  exposant_dilution: 0.5
 
   # Un troncon doit depasser ce score pour apparaitre dans l'export "cibles".
   target_threshold: 0.55

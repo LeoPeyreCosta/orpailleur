@@ -265,6 +265,21 @@ tests/          banc d'essai synthétique hors ligne
   propriétaire riverain est requise : cette vérification reste entièrement à la
   charge de l'utilisateur.
 
+## Fondements scientifiques
+
+Le modèle a été confronté à la littérature publiée : voir
+**[REFERENCES.md](REFERENCES.md)**, qui cite les travaux et dit ce que chacun a
+changé dans le code. En résumé :
+
+- la chute de teneur vers l'aval est portée par la **dilution** dans le
+  sédiment stérile, non par une décroissance en distance — l'or perd 0,01 à
+  0,1 % de sa masse par kilomètre, donc il ne disparaît pas, il se répartit ;
+- la structure **disponibilité × piégeage** correspond à un opérateur *fuzzy
+  AND*, forme canonique d'un facteur conditionnant dans la littérature de
+  cartographie de prospectivité ;
+- la concentration opère à l'échelle du **banc (10-100 m)** et du **bief
+  (>1000 m)**, ce qui encadre le choix de segmentation.
+
 ## Sources de données
 
 - **IGN — Géoplateforme** : BD TOPO (hydrographie), RGE ALTI (altimétrie),

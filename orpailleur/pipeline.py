@@ -116,8 +116,9 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     # 6. Metriques et score par troncon -------------------------------------
     weights = cfg.weights
     decay = cfg.section("scoring.decay")
-    upstream_scale = float(decay.get("upstream_source_m", 15000))
-    upstream_cache: dict[int, list[tuple[str, float]]] = {}
+    upstream_scale = float(decay.get("upstream_source_m", 25000))
+    exposant_dilution = float(cfg.get("scoring.exposant_dilution", 0.5))
+    upstream_cache: dict = {}
 
     # Largeurs de tous les troncons, y compris hors fenetre : l'elargissement
     # se mesure par rapport a l'amont, qui deborde souvent de la fenetre.
@@ -136,7 +137,8 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         _score_segment(
             seg, network, chains, profiles, accumulation, confluences,
             formations, faults, occurrences, edge_classes, upstream_cache,
-            largeurs, confinements, weights, decay, upstream_scale, sinu_win, slope_win, projected,
+            largeurs, confinements, weights, decay, upstream_scale, exposant_dilution,
+            sinu_win, slope_win, projected,
         )
 
     model.rank(retenus, float(cfg.get("scoring.target_threshold", 0.55)))
@@ -326,17 +328,24 @@ def _edge_classes(network, formations, occurrences, rayon_versant_m: float) -> d
 
 
 def _upstream_contributions(network, edge_index: int, edge_classes, scale_m: float,
-                            cache: dict[int, list[tuple[str, float]]]):
-    """Classes lithologiques du bassin amont, avec leur distance."""
+                            cache, accumulation):
+    """Indices du bassin amont : (classe, distance, bassin draine, libelle).
+
+    Le bassin draine au point ou l'indice alimente le reseau permet d'estimer
+    la dilution subie jusqu'au troncon etudie : une meme source ne pese pas
+    autant selon qu'elle nourrit un ruisseau ou un fleuve.
+    """
     if edge_index in cache:
         return cache[edge_index]
 
-    contributions: list[tuple[str, float, str]] = []
-    for klass, libelle in edge_classes.get(edge_index, []):
-        contributions.append((klass, 0.0, libelle))
+    def bassin(i: int) -> float:
+        return accumulation.get(i, 0.0) + network.edges[i].length
+
+    contributions = [(klass, 0.0, bassin(edge_index), libelle)
+                     for klass, libelle in edge_classes.get(edge_index, [])]
     for up_index, distance in network.walk_upstream(edge_index, scale_m * 3.0):
         for klass, libelle in edge_classes.get(up_index, []):
-            contributions.append((klass, distance, libelle))
+            contributions.append((klass, distance, bassin(up_index), libelle))
 
     cache[edge_index] = contributions
     return contributions
@@ -344,7 +353,8 @@ def _upstream_contributions(network, edge_index: int, edge_classes, scale_m: flo
 
 def _score_segment(seg, network, chains, profiles, accumulation, confluences,
                    formations, faults, occurrences, edge_classes, upstream_cache,
-                   largeurs, confinements, weights, decay, upstream_scale, sinu_win, slope_win, projected) -> None:
+                   largeurs, confinements, weights, decay, upstream_scale, exposant_dilution,
+                   sinu_win, slope_win, projected) -> None:
     chain = chains[seg.chain_id]
     mid = seg.mid_m
     upstream_len = accumulation.get(seg.edge_index, 0.0)
@@ -399,13 +409,16 @@ def _score_segment(seg, network, chains, profiles, accumulation, confluences,
     if has_geology:
         local_classes = [k for k, _ in edge_classes.get(seg.edge_index, [])]
         scores["placer_host"] = criteria.placer_host_score(local_classes)
-        contributions = _upstream_contributions(network, seg.edge_index, edge_classes, upstream_scale, upstream_cache)
+        contributions = _upstream_contributions(
+            network, seg.edge_index, edge_classes, upstream_scale, upstream_cache, accumulation)
+        bassin_local = upstream_len + network.edges[seg.edge_index].length
         scores["upstream_source"] = criteria.upstream_source_score(
-            [(k, d) for k, d, _ in contributions], upstream_scale)
+            [(k, d, b) for k, d, b, _ in contributions], upstream_scale,
+            bassin_local, exposant_dilution)
 
         gagnante = criteria.meilleure_contribution(contributions, upstream_scale)
         if gagnante:
-            klass, distance, libelle = gagnante
+            klass, distance, _bassin, libelle = gagnante
             seg.props["indice_amont"] = _NOMS_INDICE.get(klass, klass)
             seg.props["indice_amont_detail"] = libelle or None
             seg.props["indice_amont_km"] = round(distance / 1000.0, 2)
