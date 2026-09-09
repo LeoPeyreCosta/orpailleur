@@ -278,7 +278,13 @@ changé dans le code. En résumé :
   AND*, forme canonique d'un facteur conditionnant dans la littérature de
   cartographie de prospectivité ;
 - la concentration opère à l'échelle du **banc (10-100 m)** et du **bief
-  (>1000 m)**, ce qui encadre le choix de segmentation.
+  (>1000 m)**, ce qui encadre le choix de segmentation ;
+- l'atténuation reprend la structure de l'**équation de Hawkes (1976)**,
+  standard de la géochimie d'exploration.
+
+Le registre des données — exploitées, repérées, écartées, avec le motif dans
+chaque cas — est dans **[DONNEES.md](DONNEES.md)**. La commande
+`orpailleur sonder` teste les pistes non encore exploitées.
 
 ## Sources de données
 

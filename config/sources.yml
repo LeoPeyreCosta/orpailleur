@@ -149,11 +149,16 @@ scoring:
                                # desormais portee par la dilution ci-dessous et
                                # non plus par cette seule distance.
 
-  # Dilution de la teneur dans le sediment sterile. L'or ne se detruit pas en
+  # Dilution de l'anomalie dans le sediment sterile. L'or ne se detruit pas en
   # voyageant (0,01 a 0,1 % de masse par km) : sa teneur chute parce qu'une
-  # quantite inchangee se repartit dans un volume croissant. L'exposant 1
-  # correspondrait a une dilution stricte ; on l'amortit car l'or, charge de
-  # fond dense, retarde sur le sediment leger et se concentre dans le lit.
+  # quantite inchangee se repartit dans un volume croissant.
+  #
+  #   1.0  dilution stricte, equation de Hawkes (1976), standard de la
+  #        geochimie d'exploration pour un element qui se melange au sediment
+  #   0.5  valeur retenue : l'or est une charge de fond dense qui retarde et se
+  #        concentre dans le lit au lieu de se melanger. Amortissement assume,
+  #        sans mesure a l'appui (voir REFERENCES.md)
+  #   0.0  dilution ignoree, comportement des versions anterieures
   exposant_dilution: 0.5
 
   # Un troncon doit depasser ce score pour apparaitre dans l'export "cibles".

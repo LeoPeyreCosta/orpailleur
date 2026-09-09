@@ -99,7 +99,57 @@ alluvial gold: the Fresnedoso gold placer (Spain)*.
 
 Cas d'étude ibérique, contexte hercynien proche de celui du Massif central.
 
-## 4. Cartographie de prospectivité
+## 4. Dilution et analyse par bassin versant
+
+**Hawkes, H.E. (1976)** — équation de correction de dilution, standard de la
+géochimie d'exploration :
+
+```
+Cm·Am = Aa(Ca − Cb) + Cb·Am        d'où        Cm − Cb = (Aa / Am)·(Ca − Cb)
+```
+
+où `Cm` est la teneur mesurée au point de prélèvement, `Am` la surface du
+bassin drainé en ce point, `Aa` la surface de la source anomale, `Ca` sa
+teneur, `Cb` le fond géochimique. **L'anomalie au-dessus du fond est donc
+proportionnelle au rapport des surfaces drainées** — la dilution est linéaire
+en surface.
+
+Des travaux ultérieurs ont montré que l'équation de Hawkes est un cas
+particulier d'une famille plus large, introduisant **des coefficients rendant
+compte du comportement contrasté des différents éléments** et de la position de
+l'anomalie dans le bassin.
+
+*Conséquence pour le modèle* : la fonction `dilution()` reprend exactement la
+structure de Hawkes. L'exposant vaut 1 pour la dilution stricte ; la valeur
+retenue par défaut (0,5) l'amortit, au titre du « comportement contrasté »
+reconnu par cette littérature — l'or est une charge de fond dense qui retarde
+sur le sédiment léger et se concentre dans le lit au lieu de se mélanger comme
+un traceur passif. **Cet amortissement reste sans mesure à l'appui** : il est
+exposé en configuration (`scoring.exposant_dilution`) précisément pour être
+discuté.
+
+Raffinements publiés, non implémentés : incorporation de la **densité de
+drainage**
+([GEEA 17-3](https://geea.lyellcollection.org/content/17/3/194)), de la
+**pente et du rapport de relief**
+([Journal of African Earth Sciences](https://www.sciencedirect.com/science/article/abs/pii/S1464343X16302187)),
+et de l'**ordre de Strahler** comme substitut de surface de bassin
+([GEEA 4-4](https://pubs.geoscienceworld.org/gsl/geea/article-abstract/4/4/341/22606/Usefulness-of-stream-order-to-detect-stream)).
+
+**Geochemistry: Exploration, Environment, Analysis (2023)** — *Stream sediment
+geochemistry in mineral exploration: a review*.
+[Notice](https://pubs.geoscienceworld.org/gsl/geea/article/23/4/geochem2022-039/624132/Stream-sediment-geochemistry-in-mineral)
+
+Rappelle qu'un sédiment de ruisseau **représente l'ensemble du bassin amont**,
+et non une source ponctuelle comme le ferait un échantillon de sol. C'est
+exactement la logique du critère `upstream_source`, qui remonte le graphe
+plutôt que de regarder le voisinage du tronçon.
+
+Les traînées de dispersion des éléments traceurs — l'arsenic pour les
+minéralisations aurifères épithermales — s'étendent sur **au moins 2 km en
+aval** de la source.
+
+## 5. Cartographie de prospectivité
 
 **Zhang, N. & Zhou, K. (2015)** — *Mineral prospectivity mapping with weights of
 evidence and fuzzy logic methods*, Journal of Intelligent & Fuzzy Systems.
@@ -128,7 +178,7 @@ corpus de gisements connus. Une validation *weights-of-evidence* des poids
 actuels devient envisageable, en vérifiant que les tronçons bien notés
 coïncident avec les placiers historiquement exploités.
 
-## 5. Contexte français
+## 6. Contexte français
 
 **BRGM — RP-61745-FR**, *Réévaluation du potentiel français en ressources
 minérales*. [PDF](https://infoterre.brgm.fr/rapports/RP-61745-FR.pdf)
@@ -143,6 +193,19 @@ central, étant les cours d'eau alluvionnaires les mieux documentés.
 
 ---
 
+## 7. Télédétection
+
+La littérature archéologique documente la détection par **LiDAR aéroporté** de
+reliefs anthropiques sous couvert forestier, avec une précision décimétrique :
+terrasses, remblais, fosses, systèmes parcellaires anciens. Plusieurs travaux
+portent explicitement sur les reliques d'exploitations minières historiques.
+
+*Piste pour le modèle* : les anciens chantiers d'orpaillage — souvent
+gallo-romains en Limousin — laissent des signatures de ce type. Un secteur déjà
+travaillé par les anciens confirme directement qu'il y avait de l'or à
+extraire. Le programme **IGN LiDAR HD**, en licence ouverte, couvre environ
+80 % du territoire fin 2025. Voir [DONNEES.md](DONNEES.md).
+
 ## Ce que la littérature n'a pas validé
 
 Trois choix du modèle restent **empiriques et non sourcés** :
@@ -151,8 +214,10 @@ Trois choix du modèle restent **empiriques et non sourcés** :
   d'un banc de convexité ;
 - le rapport largeur de fond de vallée / largeur du lit optimal (8) pour
   l'encaissement ;
-- l'exposant de dilution (0,5), compromis assumé entre dilution stricte
-  (exposant 1) et absence de dilution.
+- l'exposant de dilution (0,5). La dilution stricte de Hawkes (exposant 1) est
+  elle bien établie ; c'est l'amortissement propre à l'or qui ne repose sur
+  aucune mesure publiée retrouvée ici, seulement sur un raisonnement
+  qualitatif quant au comportement de la charge de fond dense.
 
 Ils sont isolés en constantes nommées, en tête de leurs modules respectifs,
 pour être révisés sans toucher à la logique.

@@ -121,6 +121,65 @@ def _balayer(lignes, url, candidats, bbox, versions=("2.0.0", "1.1.0")):
     return gagnants
 
 
+# Pistes de donnees repertoriees mais non encore exploitees. La sonde dit
+# lesquelles repondent reellement, ce qu'aucune documentation ne garantit.
+PISTES_REST = [
+    ("Hub'Eau hydrometrie — stations",
+     "https://hubeau.eaufrance.fr/api/v2/hydrometrie/referentiel/stations",
+     {"bbox": "1.05,45.35,1.45,45.65", "size": "5", "format": "json"},
+     "debits mesures, pour remplacer l'estimation du bassin par la loi de Hack"),
+    ("Hub'Eau hydrometrie — observations elaborees",
+     "https://hubeau.eaufrance.fr/api/v1/hydrometrie/obs_elab",
+     {"code_entite": "Y2102010", "grandeur_hydro_elab": "QmM", "size": "3"},
+     "debits mensuels moyens sur une station"),
+    ("Geoplateforme — altimetrie, ressources disponibles",
+     "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json",
+     {"lon": "1.203", "lat": "45.512", "resource": "ign_rge_alti_wld", "zonly": "true"},
+     "verifie la ressource courante ; en chercher une issue du LiDAR HD"),
+]
+
+PISTES_WFS = [
+    ("BRGM — service odmgm", "https://geoservices.brgm.fr/odmgm",
+     ["GEOCHIMIE", "SEDIMENT", "ODM"],
+     "geochimie des sediments de ruisseau : 345 000 echantillons analyses"),
+    ("Geoplateforme — routes BD TOPO", "https://data.geopf.fr/wfs/ows",
+     ["BDTOPO_V3:troncon_de_route", "BDTOPO_V3:chemin"],
+     "accessibilite : distance de chaque cible a la route la plus proche"),
+    ("Geoplateforme — hydrographie BD CARTO", "https://data.geopf.fr/wfs/ows",
+     ["BDCARTO_V5:noeud_hydrographique", "BDCARTO_V5:cours_d_eau"],
+     "ordre de Strahler, substitut de surface de bassin"),
+]
+
+
+def _sonder_rest(lignes, libelle, url, params, usage):
+    lignes.append(f"  {libelle}")
+    lignes.append(f"    {usage}")
+    try:
+        r = requests.get(url, params=params, timeout=TIMEOUT,
+                         headers={"User-Agent": USER_AGENT})
+    except requests.RequestException as exc:
+        lignes.append(f"    [--] {type(exc).__name__}")
+        return
+    if r.status_code != 200:
+        lignes.append(f"    [--] HTTP {r.status_code} : {re.sub(r'<[^>]+>', ' ', r.text)[:120]}")
+        return
+    try:
+        data = r.json()
+    except ValueError:
+        lignes.append(f"    [--] reponse non-JSON : {r.text[:120]}")
+        return
+
+    if isinstance(data, dict):
+        nombre = data.get("count") or len(data.get("data") or data.get("features") or [])
+        premier = (data.get("data") or data.get("features") or [None])[0]
+        lignes.append(f"    [OK] {nombre} enregistrement(s)")
+        if isinstance(premier, dict):
+            champs = sorted(premier.get("properties", premier))
+            lignes.append(f"    champs : {', '.join(champs[:18])}")
+    else:
+        lignes.append(f"    [OK] {str(data)[:150]}")
+
+
 def executer(chemin: str | Path) -> Path:
     lignes = [ "=" * LARGEUR, "SONDE DES SERVICES".center(LARGEUR), "=" * LARGEUR ]
 
@@ -171,6 +230,27 @@ def executer(chemin: str | Path) -> Path:
         lignes.append("  autres couches geologiques publiees :")
         for n in autres:
             lignes.append(f"    - {n}")
+
+    # ------------------------------------------------------ pistes nouvelles
+    _section(lignes, "C. PISTES DE DONNEES NON ENCORE EXPLOITEES")
+    lignes.append("  Ces sources enrichiraient le modele ; reste a savoir si elles repondent.")
+    lignes.append("")
+    for libelle, url, typenames, usage in PISTES_WFS:
+        lignes.append(f"  {libelle}")
+        lignes.append(f"    {usage}")
+        kind, noms = _capacites(url, "1.1.0")
+        if noms:
+            interessants = [n for n in noms if re.search(r"geochim|sediment|route|chemin|hydro", n, re.I)][:12]
+            lignes.append(f"    service : {kind}, {len(noms)} couches"
+                          + (f", dont : {', '.join(interessants)}" if interessants else ""))
+        else:
+            lignes.append(f"    service : {kind}")
+        _balayer(lignes, url, typenames, BBOX_SERREE, versions=("2.0.0", "1.1.0", "1.0.0"))
+        lignes.append("")
+
+    for libelle, url, params, usage in PISTES_REST:
+        _sonder_rest(lignes, libelle, url, params, usage)
+        lignes.append("")
 
     lignes += ["", "=" * LARGEUR, "Rapport a renvoyer tel quel.", ""]
 

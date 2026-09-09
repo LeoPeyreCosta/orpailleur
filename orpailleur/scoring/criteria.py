@@ -69,21 +69,33 @@ def placer_host_score(classes: list[str]) -> float:
     return 0.25
 
 
+# Exposant de l'equation de dilution. La valeur 1 correspond a l'equation de
+# Hawkes (1976), standard de la geochimie d'exploration :
+#
+#     Cm.Am = Aa.(Ca - Cb) + Cb.Am     d'ou     Cm - Cb = (Aa/Am).(Ca - Cb)
+#
+# soit une anomalie au-dessus du fond proportionnelle au rapport des surfaces
+# drainees. Cette formulation vaut pour un element qui se melange au sediment.
+# Des travaux ulterieurs l'ont generalisee en introduisant des coefficients
+# rendant compte du comportement contraste des differents elements ; c'est
+# precisement le cas de l'or, charge de fond dense qui retarde sur le sediment
+# leger et se concentre dans le lit au lieu de se diluer comme un traceur
+# passif. On l'amortit donc, sans mesure a l'appui : voir REFERENCES.md.
+EXPOSANT_HAWKES = 1.0
+
+
 def dilution(bassin_source_m: float, bassin_local_m: float, exposant: float = 0.5) -> float:
-    """Attenuation de la teneur par dilution dans le sediment sterile.
+    """Attenuation de l'anomalie par dilution dans le sediment sterile.
 
-    L'or ne disparait pas en voyageant : les mesures de perte de masse par
-    abrasion sont de l'ordre de 0,01 a 0,1 % par kilometre, negligeables a
-    l'echelle d'un bassin. Ce qui fait chuter la teneur vers l'aval, c'est le
-    volume croissant de sediment sterile dans lequel une quantite d'or
-    inchangee se repartit. La bonne variable n'est donc pas la distance
-    parcourue mais le rapport des bassins draines.
+    L'or ne disparait pas en voyageant : les pertes de masse par abrasion sont
+    de l'ordre de 0,01 a 0,1 % par kilometre, negligeables a l'echelle d'un
+    bassin. Ce qui fait chuter la teneur vers l'aval est le volume croissant de
+    sediment sterile dans lequel une quantite inchangee se repartit. La bonne
+    variable n'est donc pas la distance parcourue mais le rapport des bassins
+    draines -- c'est la structure meme de l'equation de Hawkes.
 
-    L'exposant amortit la dilution stricte (exposant 1). L'or est une charge de
-    fond dense qui retarde sur le sediment leger et se concentre dans le lit au
-    lieu de se melanger comme un traceur passif : il se dilue moins vite que le
-    volume ne croit. La valeur par defaut est un compromis assume, non une
-    mesure.
+    `exposant` vaut 1 pour la dilution stricte de Hawkes, 0 pour l'ignorer.
+    La valeur par defaut traduit le comportement particulier de l'or.
     """
     if bassin_local_m <= 0 or bassin_source_m <= 0:
         return 1.0
