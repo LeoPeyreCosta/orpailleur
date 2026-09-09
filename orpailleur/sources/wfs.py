@@ -125,3 +125,32 @@ def fetch_first_available(
             return typename, features
         log.warning("Couche %s : aucune entite dans l'emprise, essai suivant.", typename)
     return None, []
+
+
+def capabilities(url: str, version: str = "2.0.0", contains: str | None = None,
+                 limit: int = 60) -> list[str]:
+    """Noms des couches reellement publiees par un service WFS.
+
+    Sert au diagnostic : quand un nom de couche configure ne repond pas, cette
+    liste dit lequel utiliser a la place, sans avoir a ouvrir le XML a la main.
+    """
+    import re
+
+    params = {"SERVICE": "WFS", "VERSION": version, "REQUEST": "GetCapabilities"}
+    response = requests.get(url, params=params, timeout=TIMEOUT,
+                            headers={"User-Agent": USER_AGENT})
+    response.raise_for_status()
+
+    names = re.findall(r"<(?:\w+:)?Name>([^<]+)</(?:\w+:)?Name>", response.text)
+    seen, out = set(), []
+    for name in names:
+        name = name.strip()
+        if not name or name in seen:
+            continue
+        if contains and contains.lower() not in name.lower():
+            continue
+        seen.add(name)
+        out.append(name)
+        if len(out) >= limit:
+            break
+    return out

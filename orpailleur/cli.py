@@ -15,6 +15,21 @@ from .geo import parse_bbox
 LOG_FORMAT = "%(levelname)-7s %(message)s"
 
 
+def _forcer_utf8() -> None:
+    """Les noms de cours d'eau de la BD TOPO sont accentues.
+
+    macOS et Linux sont en UTF-8 par defaut, mais la console Windows est
+    souvent en cp1252 et leve UnicodeEncodeError sur un simple "Ruisseau de la
+    Foret". On force donc l'encodage de sortie plutot que de perdre l'analyse
+    au moment de l'affichage.
+    """
+    for flux in (sys.stdout, sys.stderr):
+        try:
+            flux.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="orpailleur",
@@ -45,10 +60,20 @@ def build_parser() -> argparse.ArgumentParser:
     check = sub.add_parser("verifier-sources", help="teste la disponibilite des services distants")
     check.add_argument("--bbox", default="1.30,45.60,1.32,45.62", metavar="MINLON,MINLAT,MAXLON,MAXLAT",
                        help="petite emprise de test")
+
+    diag = sub.add_parser("diagnostic",
+                          help="rapport complet des sources, dans un fichier a renvoyer")
+    diag.add_argument("--bbox", default="1.190,45.470,1.215,45.490",
+                      metavar="MINLON,MINLAT,MAXLON,MAXLAT",
+                      help="emprise de test (defaut : Saint-Yrieix-la-Perche, Limousin aurifere)")
+    diag.add_argument("--sortie", default="diagnostic.txt", help="fichier de rapport produit")
+    diag.add_argument("--sans-analyse", action="store_true",
+                      help="se limiter a la joignabilite des services")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    _forcer_utf8()
     args = build_parser().parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format=LOG_FORMAT)
 
@@ -60,7 +85,33 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "verifier-sources":
         return _check_sources(cfg, args)
+    if args.command == "diagnostic":
+        return _diagnostic(cfg, args)
     return _analyse(cfg, args)
+
+
+def _diagnostic(cfg: Config, args) -> int:
+    from . import diagnostic
+
+    try:
+        bbox = parse_bbox(args.bbox)
+    except ValueError as exc:
+        print(f"Emprise invalide : {exc}", file=sys.stderr)
+        return 2
+
+    print("Diagnostic en cours (peut prendre une a deux minutes)...\n")
+    # Le rapport consigne deja chaque echec avec son detail : on coupe les
+    # avertissements des modules pour ne pas les afficher deux fois.
+    if not args.verbose:
+        logging.getLogger("orpailleur").setLevel(logging.ERROR)
+    chemin, echecs = diagnostic.executer(cfg, bbox, args.sortie,
+                                         avec_analyse=not args.sans_analyse)
+    print(chemin.read_text(encoding="utf-8"))
+    print("=" * 78)
+    print(f"Rapport ecrit dans : {chemin.resolve()}")
+    print("Renvoyez ce fichier tel quel." if echecs
+          else "Tout repond correctement.")
+    return 0
 
 
 def _analyse(cfg: Config, args) -> int:

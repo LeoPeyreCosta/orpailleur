@@ -68,6 +68,11 @@ plusieurs gigaoctets et une installation pénible sous Windows.
 # 1. Vérifier que les services distants répondent
 python -m orpailleur.cli verifier-sources --bbox 1.19,45.45,1.21,45.47
 
+# 1 bis. Diagnostic complet dans un fichier (à joindre en cas de problème) :
+#        teste chaque service, exécute une analyse réduite, et si un nom de
+#        couche WFS est erroné, liste les couches réellement publiées.
+python -m orpailleur.cli diagnostic --sortie diagnostic.txt
+
 # 2. Analyser une emprise (minlon,minlat,maxlon,maxlat en degrés WGS84)
 python -m orpailleur.cli analyser \
     --bbox 1.14,45.44,1.27,45.52 \
