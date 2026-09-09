@@ -96,23 +96,33 @@ class LongProfile:
         return max(0.0, (z1 - z2) / (end_m - start_m))
 
 
-def slope_break_score(upstream_slope: float | None, local_slope: float | None) -> float:
+# Denivele minimal du bief amont pour que la pente mesuree ait un sens. Le
+# RGE ALTI est precis a quelques decimetres ; en deca, on lit du bruit.
+DENIVELE_SIGNIFICATIF_M = 0.4
+
+
+def slope_break_score(upstream_slope: float | None, local_slope: float | None,
+                      upstream_window_m: float = 400.0) -> float:
     """Note [0,1] de la chute de pente entre le bief amont et le troncon.
 
-    On exige une pente amont non negligeable : passer de 0.1 % a 0.05 % ne
-    mobilise ni ne depose grand-chose, alors que passer de 3 % a 0.5 % est
-    exactement la configuration qui construit un placer.
+    La note porte sur la chute *relative*, et rien d'autre. Une version
+    anterieure ponderait par la pente amont absolue, ce qui revenait a exiger
+    d'un fleuve la raideur d'un torrent : a chute relative egale, l'Herault
+    marquait moitie moins qu'un de ses ruisseaux. Or c'est bien le rapport des
+    pentes qui gouverne le depot, l'energie disponible etant portee par le
+    critere de puissance specifique, qui tient compte du debit et de la largeur.
+
+    Le seul garde-fou est metrologique : le bief amont doit descendre d'assez
+    pour que sa pente soit mesurable, faute de quoi on note du bruit de MNT.
+    Exprime en denivele et non en pente, ce seuil ne depend pas de la taille du
+    cours d'eau.
     """
     if upstream_slope is None or local_slope is None:
         return 0.0
-    if upstream_slope < 0.002:  # moins de 0,2 % en amont : pas d'energie a perdre
+    if upstream_slope * upstream_window_m < DENIVELE_SIGNIFICATIF_M:
         return 0.0
     drop = (upstream_slope - local_slope) / upstream_slope
-    if drop <= 0:
-        return 0.0
-    # Une pente amont franche renforce le signal.
-    vigour = min(1.0, upstream_slope / 0.02)
-    return round(min(1.0, drop) * (0.5 + 0.5 * vigour), 4)
+    return round(max(0.0, min(1.0, drop)), 4)
 
 
 def specific_stream_power(slope: float | None, upstream_length_m: float, width_m: float) -> float | None:
@@ -135,17 +145,31 @@ def stream_power_drop_score(upstream_power: float | None, local_power: float | N
     return round(max(0.0, min(1.0, drop)), 4)
 
 
-def low_gradient_score(slope: float | None) -> float:
-    """Note [0,1] favorisant les pentes faibles mais non nulles.
+def pente_de_regime(width_m: float) -> float:
+    """Pente d'equilibre attendue pour un lit de cette largeur (m/m).
 
-    Un bief plat depose, mais un bief mort (lac, retenue) enfouit l'or sous des
-    fines steriles : la note retombe donc aux tres faibles pentes.
+    Un ruisseau de 2 m coule couramment a 3 %, un fleuve de 35 m a 0,2 % : juger
+    les deux a la meme aune revient a declarer tout fleuve defavorable. La
+    relation est ajustee sur ces ordres de grandeur usuels.
+    """
+    return 0.058 / max(width_m, 0.5) ** 0.95
+
+
+def low_gradient_score(slope: float | None, width_m: float = 4.0) -> float:
+    """Note [0,1] favorisant un bief plus plat que son propre regime.
+
+    Ce qui depose n'est pas une pente faible dans l'absolu, mais une pente
+    faible *pour ce cours d'eau la*. On compare donc la pente locale a celle
+    qu'appelle sa largeur, et l'optimum se situe nettement en dessous : un bief
+    en deca de son equilibre est un bief qui accumule.
+
+    La note redescend aux pentes quasi nulles, ou le bief mort (retenue, plat
+    marecageux) enfouit l'or sous des fines steriles.
     """
     if slope is None:
         return 0.0
-    if slope <= 0.0005:
+    regime = pente_de_regime(width_m)
+    if slope <= regime * 0.02:   # bief mort
         return 0.15
-    if slope >= 0.05:
-        return 0.0
-    # Optimum autour de 0,5 % : assez de courant pour trier, assez peu pour deposer.
-    return round(math.exp(-((math.log(slope / 0.005)) ** 2) / 2.0), 4)
+    rapport = slope / (regime * 0.4)   # optimum a 40 % de la pente de regime
+    return round(math.exp(-((math.log(max(rapport, 1e-3))) ** 2) / 2.0), 4)

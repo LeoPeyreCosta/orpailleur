@@ -38,7 +38,7 @@ physique du transport sédimentaire est favorable.
 | `confluence` | Le tronçon est-il juste en aval d'une confluence qui compte ? | 0,12 |
 | `width_expansion` | Le lit s'élargit-il après un étranglement ? | 0,08 |
 | `placer_host` | Le lit repose-t-il sur des alluvions, proches du substratum ? | 0,06 |
-| `low_gradient` | La pente locale est-elle dans la plage qui trie sans enfouir ? | 0,05 |
+| `low_gradient` | La pente locale est-elle plus faible que le régime propre à ce cours d'eau ? | 0,05 |
 | `fault_proximity` | Un accident tectonique — donc un filon possible — passe-t-il à proximité ? | 0,04 |
 
 ### La hiérarchie des indices amont
@@ -200,6 +200,13 @@ tests/          banc d'essai synthétique hors ligne
   Seuls les tronçons de la fenêtre sont scorés et exportés. Un bassin versant
   s'étendant au-delà de cette marge reste tronqué : pour un secteur alimenté de
   très loin, élargir l'emprise demandée.
+- Les critères de pente sont **neutres à l'échelle** : un fleuve et un ruisseau
+  sont jugés chacun à son propre régime. `slope_break` note la chute *relative*
+  de pente, sans bonus de raideur absolue ; `low_gradient` compare la pente
+  locale à celle qu'appelle la largeur du lit (un ruisseau de 2 m coule à 3 %,
+  un fleuve de 35 m à 0,2 %). La commande `analyser` affiche une répartition
+  du score par classe de largeur : si une classe s'effondre, c'est la
+  calibration qu'il faut interroger, pas la rivière.
 - Le score est **absolu**, pas relatif à l'emprise : une zone médiocre ne
   produit pas de bonnes cibles par simple effet de classement.
 - La largeur du lit est souvent estimée par une relation empirique quand la

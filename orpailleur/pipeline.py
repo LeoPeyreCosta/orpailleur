@@ -116,6 +116,10 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     upstream_scale = float(decay.get("upstream_source_m", 15000))
     upstream_cache: dict[int, list[tuple[str, float]]] = {}
 
+    # Largeurs de tous les troncons, y compris hors fenetre : l'elargissement
+    # se mesure par rapport a l'amont, qui deborde souvent de la fenetre.
+    largeurs = _largeurs_par_brin(segments, accumulation)
+
     retenus = [s for s in segments if s.geometry.intersects(interet)]
     log.info("Scoring de %d troncons dans la fenetre (%d hors fenetre servent la topologie).",
              len(retenus), len(segments) - len(retenus))
@@ -124,7 +128,7 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         _score_segment(
             seg, network, chains, profiles, accumulation, confluences,
             formations, faults, occurrences, edge_classes, upstream_cache,
-            weights, decay, upstream_scale, sinu_win, slope_win, projected,
+            largeurs, weights, decay, upstream_scale, sinu_win, slope_win, projected,
         )
 
     model.rank(retenus, float(cfg.get("scoring.target_threshold", 0.55)))
@@ -163,6 +167,34 @@ def _endpoint_elevations(network, elevation: ElevationClient, projected: str):
     for (idx, pos), z in zip(owners, zs):
         out[idx][0 if pos == "from" else 1] = z
     return {k: (v[0], v[1]) for k, v in out.items()}
+
+
+def _largeurs_par_brin(segments, accumulation) -> dict[int, list[tuple[float, float]]]:
+    """Largeur estimee de chaque troncon, rangee par brin et par abscisse."""
+    par_brin: dict[int, list[tuple[float, float]]] = {}
+    for seg in segments:
+        largeur = morpho.estimate_width(seg.props, accumulation.get(seg.edge_index, 0.0))
+        par_brin.setdefault(seg.chain_id, []).append((seg.start_m, largeur))
+    for entrees in par_brin.values():
+        entrees.sort()
+    return par_brin
+
+
+def _largeur_amont(largeurs, chain_id: int, mid_m: float, fenetre_m: float) -> float | None:
+    """Largeur moyenne du bief situe juste en amont, sur le meme brin.
+
+    Comparer un troncon a la largeur *declaree* de son propre troncon source ne
+    mesurait rien : c'etait la meme valeur des deux cotes, et le critere ne se
+    declenchait jamais. On regarde donc les troncons reellement situes en amont.
+    """
+    entrees = largeurs.get(chain_id)
+    if not entrees:
+        return None
+    debut = mid_m - fenetre_m
+    fenetre = [l for (s, l) in entrees if debut <= s < mid_m]
+    if not fenetre:
+        return None
+    return sum(fenetre) / len(fenetre)
 
 
 def _confluence_positions(network, chains, accumulation) -> dict[int, list[tuple[float, float]]]:
@@ -228,7 +260,7 @@ def _upstream_contributions(network, edge_index: int, edge_classes, scale_m: flo
 
 def _score_segment(seg, network, chains, profiles, accumulation, confluences,
                    formations, faults, occurrences, edge_classes, upstream_cache,
-                   weights, decay, upstream_scale, sinu_win, slope_win, projected) -> None:
+                   largeurs, weights, decay, upstream_scale, sinu_win, slope_win, projected) -> None:
     chain = chains[seg.chain_id]
     mid = seg.mid_m
     upstream_len = accumulation.get(seg.edge_index, 0.0)
@@ -249,8 +281,9 @@ def _score_segment(seg, network, chains, profiles, accumulation, confluences,
         coverage = profile.coverage
         local_slope = profile.slope(seg.start_m, seg.start_m + seg.length)
         upstream_slope = profile.slope(max(0.0, mid - slope_win - seg.length / 2), max(1.0, mid - seg.length / 2))
-        scores["slope_break"] = prof_mod.slope_break_score(upstream_slope, local_slope)
-        scores["low_gradient"] = prof_mod.low_gradient_score(local_slope)
+        scores["slope_break"] = prof_mod.slope_break_score(
+            upstream_slope, local_slope, slope_win)
+        scores["low_gradient"] = prof_mod.low_gradient_score(local_slope, width)
 
         local_power = prof_mod.specific_stream_power(local_slope, upstream_len, width)
         upstream_power = prof_mod.specific_stream_power(upstream_slope, max(upstream_len - slope_win, 100.0), width)
@@ -266,7 +299,7 @@ def _score_segment(seg, network, chains, profiles, accumulation, confluences,
         scores["confluence"] = 0.0
 
     # --- elargissement
-    upstream_width = morpho.estimate_width(seg.props, max(upstream_len - slope_win, 100.0))
+    upstream_width = _largeur_amont(largeurs, seg.chain_id, mid, slope_win)
     scores["width_expansion"] = criteria.width_expansion_score(width, upstream_width)
 
     # --- geologie et occurrences

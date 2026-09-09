@@ -66,9 +66,20 @@ def tributary(join_distance: float, side: int, length: float = 900.0) -> LineStr
 
 
 def synthetic_network():
-    """Features brutes en WGS84, telles que les renverrait la BD TOPO."""
+    """Features brutes en WGS84, telles que les renverrait la BD TOPO.
+
+    Le drain principal est livre en deux troncons de largeurs differentes : un
+    cours d'eau s'elargit vers l'aval, et la BD TOPO le decoupe en consequence.
+    C'est ce que le critere d'elargissement doit savoir lire.
+    """
+    stem = main_stem()
+    coupure = stem.project(stem.interpolate(BREAK_M))
+    amont = LineString([stem.interpolate(d) for d in range(0, int(coupure) + 1, 25)])
+    aval = LineString([stem.interpolate(d) for d in range(int(coupure), int(stem.length) + 1, 25)])
+
     parts = [
-        (main_stem(), {"nom": "Ruisseau des Sagnes", "largeur_m": 4.5}),
+        (amont, {"nom": "Ruisseau des Sagnes", "largeur_m": 2.5}),
+        (aval, {"nom": "Ruisseau des Sagnes", "largeur_m": 7.0}),
         (tributary(3200.0, -1), {"nom": "Ruisseau du Puy", "largeur_m": 2.0}),
         (tributary(4600.0, +1, 700.0), {"nom": "Ruisseau de la Combe", "largeur_m": 1.8}),
     ]

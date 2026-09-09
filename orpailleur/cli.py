@@ -163,6 +163,8 @@ def _analyse(cfg: Config, args) -> int:
     chemin_occ = Path(args.sortie).with_name(Path(args.sortie).stem + "-gites.geojson")
     export.write_occurrences(chemin_occ, result["occurrences"], result["projected_crs"])
 
+    _repartition_par_taille(segments)
+
     best = sorted(segments, key=lambda s: -s.metrics.get("score", 0.0))[:5]
     print(f"\n{len(segments)} troncons analyses. Meilleures cibles :\n")
     for rank, seg in enumerate(best, 1):
@@ -172,6 +174,32 @@ def _analyse(cfg: Config, args) -> int:
               f"  [{m['intrados']}]  {reasons}")
     print(f"\nCarte : lancer 'node server/server.js' puis ouvrir http://localhost:8080")
     return 0
+
+
+def _repartition_par_taille(segments) -> None:
+    """Score moyen par classe de largeur.
+
+    Un modele calibre sur des ruisseaux peut ecarter les grands cours d'eau
+    sans qu'on s'en apercoive, faute de les comparer. Cette ventilation rend le
+    biais visible : si une classe s'effondre, c'est la calibration qu'il faut
+    interroger, pas la riviere.
+    """
+    classes = [(0, 2, "moins de 2 m"), (2, 5, "2 a 5 m"),
+               (5, 15, "5 a 15 m"), (15, 1e9, "plus de 15 m")]
+    lignes = []
+    for mini, maxi, libelle in classes:
+        lot = [s for s in segments
+               if mini <= (s.metrics.get("largeur_estimee_m") or 0) < maxi]
+        if not lot:
+            continue
+        notes = [s.metrics.get("score", 0.0) for s in lot]
+        lignes.append((libelle, len(lot), sum(notes) / len(notes), max(notes)))
+
+    if len(lignes) < 2:
+        return
+    print(f"\n{'Largeur du lit':<16}{'troncons':>10}{'score moyen':>14}{'meilleur':>11}")
+    for libelle, nombre, moyenne, sommet in lignes:
+        print(f"{libelle:<16}{nombre:>10}{moyenne:>14.3f}{sommet:>11.3f}")
 
 
 def _check_sources(cfg: Config, args) -> int:
