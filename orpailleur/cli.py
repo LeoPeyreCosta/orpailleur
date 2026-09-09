@@ -69,6 +69,10 @@ def build_parser() -> argparse.ArgumentParser:
     diag.add_argument("--sortie", default="diagnostic.txt", help="fichier de rapport produit")
     diag.add_argument("--sans-analyse", action="store_true",
                       help="se limiter a la joignabilite des services")
+
+    sonde = sub.add_parser("sonder",
+                           help="explore les couches WFS reellement disponibles et utilisables")
+    sonde.add_argument("--sortie", default="sonde.txt", help="fichier de rapport produit")
     return parser
 
 
@@ -87,7 +91,19 @@ def main(argv: list[str] | None = None) -> int:
         return _check_sources(cfg, args)
     if args.command == "diagnostic":
         return _diagnostic(cfg, args)
+    if args.command == "sonder":
+        return _sonder(args)
     return _analyse(cfg, args)
+
+
+def _sonder(args) -> int:
+    from . import sonde
+
+    print("Sondage des services (une a trois minutes, de nombreuses combinaisons)...\n")
+    chemin = sonde.executer(args.sortie)
+    print(chemin.read_text(encoding="utf-8"))
+    print(f"Rapport ecrit dans : {chemin.resolve()}")
+    return 0
 
 
 def _diagnostic(cfg: Config, args) -> int:

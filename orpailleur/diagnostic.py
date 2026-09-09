@@ -69,7 +69,13 @@ def _hydrographie(rapport: Rapport, cfg, bbox) -> None:
     try:
         feats = wfs.fetch(conf["url"], conf["typename"], bbox,
                           version=conf.get("version", "2.0.0"), page_size=50, max_features=50)
-        rapport.resultat(True, f"{len(feats)} troncons en {time.time() - debut:.1f} s")
+        # Une reponse 200 vide n'est pas un succes : sur une emprise habitee il
+        # y a toujours un ecoulement. Zero entite signale un mauvais nom de
+        # couche ou un ordre d'axes errone, pas une absence reelle.
+        rapport.resultat(bool(feats), f"{len(feats)} troncons en {time.time() - debut:.1f} s",
+                         "" if feats else "reponse vide : couche ou ordre d'axes suspect")
+        if not feats:
+            _lister_couches(rapport, conf["url"], conf.get("version", "2.0.0"), "hydro")
         if feats:
             props = feats[0].get("properties", {})
             rapport.ligne(f"  attributs disponibles : {', '.join(sorted(props)[:18])}")

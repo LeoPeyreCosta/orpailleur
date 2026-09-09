@@ -23,6 +23,7 @@ data/cache/
 # (URL de services publics, noms de couches, versions), et le pousser est le
 # moyen le plus simple de le transmettre.
 !diagnostic.txt
+!sonde.txt
 
 # Systeme
 .DS_Store

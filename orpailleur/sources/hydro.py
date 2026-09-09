@@ -115,11 +115,18 @@ def _fetch_osm(conf: dict, bbox: tuple[float, float, float, float]) -> list[dict
     way["waterway"~"^({kinds})$"]({miny},{minx},{maxy},{maxx});
     out geom;
     """
-    response = requests.post(
-        conf["url"], data={"data": query}, timeout=180,
-        headers={"User-Agent": wfs.USER_AGENT},
-    )
-    response.raise_for_status()
+    try:
+        response = requests.post(
+            conf["url"], data={"data": query}, timeout=180,
+            headers={"User-Agent": wfs.USER_AGENT},
+        )
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        # Overpass est frequemment sature (504). C'est un repli, pas la source
+        # principale : on renvoie vide plutot que de faire echouer l'analyse
+        # sur une trace brute.
+        log.warning("Repli OpenStreetMap indisponible (%s).", exc)
+        return []
 
     features = []
     for element in response.json().get("elements", []):
