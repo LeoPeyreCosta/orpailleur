@@ -35,6 +35,9 @@ def segments_to_features(segments, projected_crs: str, geographic_crs: str = "EP
             "pente_locale": metrics.get("pente_locale"),
             "pente_amont": metrics.get("pente_amont"),
             "chevelu_amont_km": metrics.get("chevelu_amont_km"),
+            "largeur_vallee_m": metrics.get("largeur_vallee_m"),
+            "piegeage": metrics.get("piegeage"),
+            "disponibilite": metrics.get("disponibilite"),
             "altitude_m": metrics.get("altitude_m"),
             "explication": metrics.get("explication", []),
         }

@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from shapely.geometry import LineString, Polygon, mapping
+from shapely.geometry import LineString, Point, Polygon, mapping
 
 from orpailleur import export, pipeline
 from orpailleur.config import Config
@@ -100,10 +100,31 @@ class FakeElevation:
         self.calls = 0
 
     def _z(self, lon: float, lat: float) -> float:
+        """Vallee encaissee dont le fond suit le cours d'eau.
+
+        Le fond de vallee fait une douzaine de metres de part et d'autre du
+        lit, au-dela de quoi le terrain se releve a 25 % -- configuration
+        courante d'un ruisseau limousin entaillant le socle.
+
+        La distance au versant se mesure depuis le trace lui-meme, non depuis
+        un axe rectiligne : une vallee dont le fond ne suivrait pas sa riviere
+        ferait grimper le lit a flanc de coteau des le premier meandre, et le
+        profil en long deviendrait absurde.
+        """
         x, y = reproject(LineString([(lon, lat), (lon, lat + 1e-6)]), WGS, L93).coords[0]
-        distance = max(0.0, Y0 - y)
+        point = Point(x, y)
+        axe = self._axe()
+        distance = axe.project(point)
+        ecart = point.distance(axe)
         noise = 0.35 * math.sin(x * 0.05) * math.cos(y * 0.03)
-        return terrain_elevation(distance) + noise + max(0.0, abs(x - X0) - 60.0) * 0.08
+        versant = max(0.0, ecart - 12.0) * 0.25
+        return terrain_elevation(distance) + noise + versant
+
+    def _axe(self):
+        """Trace du drain principal, mis en cache : il sert a chaque sondage."""
+        if not hasattr(self, "_cache_axe"):
+            self._cache_axe = main_stem()
+        return self._cache_axe
 
     def elevations(self, points):
         self.calls += len(points)

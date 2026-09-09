@@ -18,6 +18,7 @@ from typing import Any
 from shapely.geometry import Point, box
 
 from .geo import bbox_elargie, bbox_to, feature, reproject
+from .geom import confinement as conf_mod
 from .geom import morphometry as morpho
 from .geom import network as net_mod
 from .geom import profile as prof_mod
@@ -108,7 +109,9 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
 
     rayon = float(cfg.get("sources.occurrences.rayon_versant_m", 2000))
     edge_classes = _edge_classes(network, formations, occurrences, rayon)
-    confluences = _confluence_positions(network, chains, accumulation)
+    confluences = _confluence_positions(
+        network, chains, accumulation, edge_classes,
+        float(cfg.get("scoring.decay.upstream_source_m", 15000)))
 
     # 6. Metriques et score par troncon -------------------------------------
     weights = cfg.weights
@@ -124,11 +127,16 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     log.info("Scoring de %d troncons dans la fenetre (%d hors fenetre servent la topologie).",
              len(retenus), len(segments) - len(retenus))
 
+    confinements = {}
+    if elevation and cfg.get("segmentation.sections_en_travers", True):
+        confinements = _mesurer_encaissement(
+            retenus, chains, profiles, largeurs, accumulation, elevation, projected)
+
     for seg in retenus:
         _score_segment(
             seg, network, chains, profiles, accumulation, confluences,
             formations, faults, occurrences, edge_classes, upstream_cache,
-            largeurs, weights, decay, upstream_scale, sinu_win, slope_win, projected,
+            largeurs, confinements, weights, decay, upstream_scale, sinu_win, slope_win, projected,
         )
 
     model.rank(retenus, float(cfg.get("scoring.target_threshold", 0.55)))
@@ -169,6 +177,54 @@ def _endpoint_elevations(network, elevation: ElevationClient, projected: str):
     return {k: (v[0], v[1]) for k, v in out.items()}
 
 
+def _mesurer_encaissement(segments, chains, profiles, largeurs, accumulation,
+                          elevation, projected) -> dict[int, float | None]:
+    """Largeur du fond de vallee pour chaque troncon.
+
+    Tous les sondages sont rassembles en une seule demande : le service
+    altimetrique se paie a l'appel, pas au point, et dix sections isolees
+    couteraient dix fois plus qu'un lot unique.
+    """
+    from .geo import transformer
+
+    tr = transformer(projected, "EPSG:4326")
+    demandes: list[tuple[float, float]] = []
+    reperes: list[tuple[int, int]] = []   # (troncon, rang du point)
+
+    for seg in segments:
+        chain = chains.get(seg.chain_id) if isinstance(chains, dict) else chains[seg.chain_id]
+        points = conf_mod.points_de_section(chain.geometry, seg.mid_m)
+        for rang, point in enumerate(points):
+            demandes.append(tr.transform(point.x, point.y))
+            reperes.append((seg.index, rang))
+
+    if not demandes:
+        return {}
+
+    log.info("Sections en travers : %d sondages sur %d troncons...",
+             len(demandes), len(segments))
+    altitudes = elevation.elevations(demandes)
+
+    par_troncon: dict[int, list[float | None]] = {}
+    for (index, rang), z in zip(reperes, altitudes):
+        par_troncon.setdefault(index, [None] * (2 * len(conf_mod.DISTANCES)))[rang] = z
+
+    n = len(conf_mod.DISTANCES)
+    resultat: dict[int, float | None] = {}
+    for seg in segments:
+        mesures = par_troncon.get(seg.index)
+        if not mesures:
+            continue
+        profil = profiles.get(seg.chain_id)
+        z_lit = profil.elevation_at(seg.mid_m) if profil else None
+        largeur_lit = morpho.estimate_width(seg.props, accumulation.get(seg.edge_index, 0.0))
+        resultat[seg.index] = conf_mod.largeur_fond_de_vallee(
+            mesures[:n], mesures[n:], z_lit, largeur_lit)
+
+    log.info("%s", elevation.bilan())
+    return resultat
+
+
 def _largeurs_par_brin(segments, accumulation) -> dict[int, list[tuple[float, float]]]:
     """Largeur estimee de chaque troncon, rangee par brin et par abscisse."""
     par_brin: dict[int, list[tuple[float, float]]] = {}
@@ -197,10 +253,27 @@ def _largeur_amont(largeurs, chain_id: int, mid_m: float, fenetre_m: float) -> f
     return sum(fenetre) / len(fenetre)
 
 
-def _confluence_positions(network, chains, accumulation) -> dict[int, list[tuple[float, float]]]:
-    """Par brin : liste des (abscisse de la confluence, poids de l'affluent)."""
+_CLASSES_OR = {"mine_or", "gite_or", "source_forte"}
+
+
+def _affluent_aurifere(network, edge_index: int, edge_classes, portee_m: float) -> bool | None:
+    """L'affluent draine-t-il une mineralisation ? None si la geologie manque."""
+    if not edge_classes:
+        return None
+    vu = {k for k, _ in edge_classes.get(edge_index, [])}
+    if vu & _CLASSES_OR:
+        return True
+    for amont, _ in network.walk_upstream(edge_index, portee_m):
+        if {k for k, _ in edge_classes.get(amont, [])} & _CLASSES_OR:
+            return True
+    return False
+
+
+def _confluence_positions(network, chains, accumulation, edge_classes=None,
+                          portee_m: float = 15000.0) -> dict[int, list[tuple[float, float, object]]]:
+    """Par brin : (abscisse de la confluence, poids de l'affluent, apport aurifere)."""
     confluence_nodes = network.confluence_nodes()
-    out: dict[int, list[tuple[float, float]]] = {}
+    out: dict[int, list[tuple[float, float, object]]] = {}
 
     for cid, chain in enumerate(chains):
         entries: list[tuple[float, float]] = []
@@ -213,9 +286,20 @@ def _confluence_positions(network, chains, accumulation) -> dict[int, list[tuple
             if len(sizes) < 2:
                 continue
             main = max(sizes.values())
+            dominant = max(sizes, key=lambda i: sizes[i])
             tributaries = sum(v for v in sizes.values()) - main
             ratio = tributaries / main if main > 0 else 0.0
-            entries.append((offset, ratio))
+
+            # Un seul des affluents suffit a apporter de l'or au confluent.
+            apports = [_affluent_aurifere(network, i, edge_classes, portee_m)
+                       for i in incoming if i != dominant]
+            if any(a is True for a in apports):
+                aurifere = True
+            elif apports and all(a is False for a in apports):
+                aurifere = False
+            else:
+                aurifere = None
+            entries.append((offset, ratio, aurifere))
         out[cid] = entries
     return out
 
@@ -260,7 +344,7 @@ def _upstream_contributions(network, edge_index: int, edge_classes, scale_m: flo
 
 def _score_segment(seg, network, chains, profiles, accumulation, confluences,
                    formations, faults, occurrences, edge_classes, upstream_cache,
-                   largeurs, weights, decay, upstream_scale, sinu_win, slope_win, projected) -> None:
+                   largeurs, confinements, weights, decay, upstream_scale, sinu_win, slope_win, projected) -> None:
     chain = chains[seg.chain_id]
     mid = seg.mid_m
     upstream_len = accumulation.get(seg.edge_index, 0.0)
@@ -291,12 +375,20 @@ def _score_segment(seg, network, chains, profiles, accumulation, confluences,
 
     # --- confluence
     entries = confluences.get(seg.chain_id, [])
-    upstream_conf = [(mid - pos, ratio) for pos, ratio in entries if pos <= mid]
+    upstream_conf = [(mid - pos, ratio, aurifere)
+                     for pos, ratio, aurifere in entries if pos <= mid]
     if upstream_conf:
-        distance, ratio = min(upstream_conf, key=lambda t: t[0])
-        scores["confluence"] = criteria.confluence_score(distance, ratio, float(decay.get("confluence_m", 400)))
+        distance, ratio, aurifere = min(upstream_conf, key=lambda t: t[0])
+        scores["confluence"] = criteria.confluence_score(
+            distance, ratio, float(decay.get("confluence_m", 400)), aurifere)
     else:
         scores["confluence"] = 0.0
+
+    # --- encaissement de la vallee
+    if seg.index in confinements:
+        largeur_vallee = confinements[seg.index]
+        scores["confinement"] = conf_mod.score(largeur_vallee, width)
+        seg.metrics_extra = {"largeur_vallee_m": largeur_vallee}
 
     # --- elargissement
     upstream_width = _largeur_amont(largeurs, seg.chain_id, mid, slope_win)
@@ -323,8 +415,11 @@ def _score_segment(seg, network, chains, profiles, accumulation, confluences,
 
     # --- agregation
     total = model.aggregate(scores, weights)
+    deux_facteurs = model.facteurs(scores, weights)
     seg.metrics = {
         "score": total,
+        "piegeage": deux_facteurs["piegeage"],
+        "disponibilite": deux_facteurs["disponibilite"],
         "scores": scores,
         "explication": model.explain(scores, weights),
         "confiance": model.confidence(coverage, has_geology),
@@ -335,6 +430,7 @@ def _score_segment(seg, network, chains, profiles, accumulation, confluences,
         "pente_locale": None if local_slope is None else round(local_slope, 5),
         "pente_amont": None if upstream_slope is None else round(upstream_slope, 5),
         "chevelu_amont_km": round(upstream_len / 1000.0, 2),
+        "largeur_vallee_m": confinements.get(seg.index),
         "altitude_m": None if profile is None else _round_opt(profile.elevation_at(mid)),
     }
 

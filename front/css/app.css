@@ -185,6 +185,17 @@ input[type=range]::-moz-range-thumb {
 .popup h3 { margin: 0 0 2px; font-size: 14px; }
 .popup__score { margin: 0 0 8px; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .popup__score small { margin-left: 6px; font-size: 11px; font-weight: 400; color: var(--texte-doux); }
+.popup__facteurs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  color: var(--texte-doux);
+}
+.popup__facteurs b { color: var(--texte); font-variant-numeric: tabular-nums; }
+.popup__fois { color: var(--accent); font-weight: 700; }
+
 .popup__rive { margin: 0 0 10px; font-size: 12px; color: var(--texte-doux); }
 .popup__rive b { color: var(--texte); }
 

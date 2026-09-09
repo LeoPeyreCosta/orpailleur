@@ -17,6 +17,7 @@ CRITERIA = (
     "upstream_source",
     "placer_host",
     "fault_proximity",
+    "confinement",
 )
 
 LABELS = {
@@ -29,20 +30,78 @@ LABELS = {
     "upstream_source": "Source primaire amont",
     "placer_host": "Materiau de placer",
     "fault_proximity": "Accident tectonique",
+    "confinement": "Vallee encaissee",
 }
 
 
-def aggregate(scores: dict[str, float], weights: dict[str, float]) -> float:
-    """Somme ponderee des sous-scores presents, renormalisee sur ces seuls poids.
+# Les criteres ne repondent pas a la meme question, et ne doivent donc pas
+# etre additionnes. DISPONIBILITE demande "de l'or peut-il arriver ici ?",
+# PIEGEAGE demande "s'en depose-t-il ici ?". La premiere est une condition
+# necessaire : le plus beau piege du monde ne retient rien si rien ne passe.
+DISPONIBILITE = ("upstream_source", "fault_proximity")
+PIEGEAGE = ("slope_break", "stream_power_drop", "meander_inner_bend",
+            "confluence", "width_expansion", "low_gradient",
+            "confinement", "placer_host")
 
-    Renormaliser evite qu'un critere non calculable (geologie indisponible sur
-    l'emprise, par exemple) ne penalise mecaniquement tous les troncons.
+# Part du score qui subsiste sans aucune source amont identifiee. Non nulle :
+# l'inventaire des gites est incomplet, et l'absence d'indice recense n'est pas
+# une preuve d'absence de mineralisation.
+PLANCHER_SANS_SOURCE = 0.12
+
+# Disponibilite retenue quand la geologie n'a pas pu etre consultee. On ne sait
+# pas, ce qui n'est ni une bonne ni une mauvaise nouvelle : la note reste
+# comparable entre troncons, et le champ "confiance" signale l'incertitude.
+DISPONIBILITE_INCONNUE = 0.55
+
+
+def _moyenne_ponderee(scores: dict[str, float], weights: dict[str, float],
+                      cles) -> float | None:
+    """Moyenne des sous-scores presents parmi `cles`, renormalisee.
+
+    Renormaliser evite qu'un critere non calculable ne penalise mecaniquement
+    tous les troncons.
     """
-    usable = {k: w for k, w in weights.items() if k in scores and scores[k] is not None}
-    total = sum(usable.values())
+    utilisables = {k: weights.get(k, 0.0) for k in cles
+                   if scores.get(k) is not None and weights.get(k, 0.0) > 0}
+    total = sum(utilisables.values())
     if total <= 0:
+        return None
+    return sum(scores[k] * w for k, w in utilisables.items()) / total
+
+
+def aggregate(scores: dict[str, float], weights: dict[str, float]) -> float:
+    """Score global : qualite du piege, moderee par la disponibilite de l'or.
+
+    Le produit, et non la somme, traduit la dependance reelle : additionner
+    laisserait une belle geometrie compenser l'absence totale de source, et le
+    modele recommanderait de prospecter un troncon qu'il sait sterile.
+    """
+    piegeage = _moyenne_ponderee(scores, weights, PIEGEAGE)
+    if piegeage is None:
         return 0.0
-    return round(sum(scores[k] * w for k, w in usable.items()) / total, 4)
+
+    disponibilite = _moyenne_ponderee(scores, weights, DISPONIBILITE)
+    if disponibilite is None:
+        disponibilite = DISPONIBILITE_INCONNUE
+
+    facteur = PLANCHER_SANS_SOURCE + (1.0 - PLANCHER_SANS_SOURCE) * disponibilite
+    return round(piegeage * facteur, 4)
+
+
+def facteurs(scores: dict[str, float], weights: dict[str, float]) -> dict[str, float | None]:
+    """Les deux facteurs separement, pour pouvoir expliquer une note.
+
+    Un troncon peut etre mal note pour deux raisons opposees -- forme mediocre,
+    ou absence de source -- et la conduite a tenir n'est pas la meme.
+    """
+    return {
+        "piegeage": _round(_moyenne_ponderee(scores, weights, PIEGEAGE)),
+        "disponibilite": _round(_moyenne_ponderee(scores, weights, DISPONIBILITE)),
+    }
+
+
+def _round(valeur):
+    return None if valeur is None else round(valeur, 4)
 
 
 def explain(scores: dict[str, float], weights: dict[str, float], top: int = 3) -> list[dict[str, Any]]:

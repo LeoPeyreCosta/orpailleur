@@ -17,17 +17,31 @@ def _decay(distance_m: float | None, scale_m: float) -> float:
     return math.exp(-distance_m / scale_m)
 
 
-def confluence_score(distance_m: float | None, tributary_ratio: float, scale_m: float) -> float:
+def confluence_score(distance_m: float | None, tributary_ratio: float, scale_m: float,
+                     affluent_aurifere: bool | None = None) -> float:
     """Proximite en aval d'une confluence.
 
     Deux courants qui se rencontrent creent une zone de turbulence puis de
     ralentissement. L'effet ne vaut que si l'affluent pese reellement : un
     ruisselet sur un drain principal ne perturbe rien.
+
+    La taille ne fait pourtant pas tout, et joue meme dans les deux sens. Un
+    affluent qui draine une mineralisation apporte de l'or au point de
+    rencontre ; un gros affluent sterile apporte surtout du sterile, et dilue
+    la teneur du drain principal dans un volume accru de sediments. On module
+    donc selon ce que l'affluent draine, quand la geologie permet de le savoir.
     """
     proximity = _decay(distance_m, scale_m)
     # Un affluent apportant 10 % du drain principal compte deja pour moitie.
     weight = min(1.0, math.sqrt(max(0.0, min(1.0, tributary_ratio)) / 0.1)) if tributary_ratio > 0 else 0.0
-    return round(proximity * weight, 4)
+
+    if affluent_aurifere is True:
+        apport = 1.0
+    elif affluent_aurifere is False:
+        apport = 0.45   # la confluence piege toujours, mais l'apport est sterile
+    else:
+        apport = 0.8    # geologie inconnue : ni credit ni penalite marquee
+    return round(proximity * weight * apport, 4)
 
 
 def fault_proximity_score(distance_m: float | None, scale_m: float) -> float:

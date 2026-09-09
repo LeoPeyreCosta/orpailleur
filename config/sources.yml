@@ -21,6 +21,12 @@ segmentation:
   # situes dans l'emprise demandee sont scores et exportes.
   marge_amont_m: 6000
 
+  # Sections en travers : dix sondages altimetriques par troncon pour estimer
+  # la largeur du fond de vallee, donc l'epaisseur probable des alluvions.
+  # C'est le poste de calcul le plus couteux apres le profil en long ;
+  # --sans-sections le desactive.
+  sections_en_travers: true
+
 sources:
 
   hydrography:
@@ -123,8 +129,9 @@ lithology:
 # ---------------------------------------------------------------------------
 scoring:
   weights:
-    meander_inner_bend: 0.18   # intrados de meandre
-    slope_break: 0.20          # rupture de pente amont -> local
+    meander_inner_bend: 0.16   # intrados de meandre
+    confinement: 0.10          # vallee encaissee, donc alluvions minces
+    slope_break: 0.18          # rupture de pente amont -> local
     stream_power_drop: 0.12    # chute de puissance specifique
     confluence: 0.12           # proximite aval d'une confluence
     width_expansion: 0.08      # elargissement apres etranglement

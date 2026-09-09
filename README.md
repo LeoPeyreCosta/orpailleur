@@ -27,7 +27,33 @@ physique du transport sédimentaire est favorable.
 6. **Agrège** en un score pondéré, et **exporte** un GeoJSON que la carte web
    affiche, filtre et re-pondère en direct.
 
-### Les neuf critères
+### La structure du modèle
+
+Le score n'est pas une somme de critères. Les critères répondent à deux
+questions distinctes, dont l'une conditionne l'autre :
+
+```
+score  =  piégeage  ×  ( 0,12 + 0,88 × disponibilité )
+```
+
+- **Disponibilité** — *de l'or peut-il arriver ici ?* Source primaire dans le
+  bassin amont, proximité d'un accident tectonique.
+- **Piégeage** — *s'en dépose-t-il ici ?* Tous les critères géomorphologiques,
+  plus la nature du lit.
+
+Le produit traduit une dépendance réelle : le plus beau piège du monde ne
+retient rien si rien ne passe. Une somme autoriserait la compensation — dans la
+version additive, un tronçon sans aucune source amont marquait 0,66, au-dessus
+du seuil de cible : le modèle recommandait de prospecter un endroit qu'il
+savait stérile, parce que la forme du lit y était belle.
+
+Le plancher de 0,12 n'est pas nul à dessein : l'inventaire des gîtes est
+incomplet, et l'absence d'indice recensé n'est pas une preuve d'absence de
+minéralisation. Quand la géologie n'a pas pu être consultée du tout, la
+disponibilité vaut 0,55 — ni crédit ni pénalité — et le champ `confiance` le
+signale.
+
+### Les dix critères
 
 | Critère | Question de terrain | Poids par défaut |
 |---|---|---|
@@ -40,6 +66,7 @@ physique du transport sédimentaire est favorable.
 | `placer_host` | Le lit repose-t-il sur des alluvions, proches du substratum ? | 0,06 |
 | `low_gradient` | La pente locale est-elle plus faible que le régime propre à ce cours d'eau ? | 0,05 |
 | `fault_proximity` | Un accident tectonique — donc un filon possible — passe-t-il à proximité ? | 0,04 |
+| `confinement` | La vallée est-elle assez encaissée pour que les alluvions restent minces ? | 0,10 |
 
 ### La hiérarchie des indices amont
 
@@ -58,7 +85,25 @@ Chaque contribution décroît avec la distance amont : une mine d'or à 30 km p�
 moins qu'une lithologie favorable à 1 km, parce que l'or se disperse et
 s'affine en descendant.
 
-Chaque tronçon exporté porte **ses neuf sous-scores séparément**. Le score
+#### Pourquoi l'encaissement de la vallée
+
+L'or se dépose au contact du substratum. Ce qui rend un tronçon exploitable
+n'est donc pas seulement la qualité du piège, mais l'épaisseur de matériau
+au-dessus de ce contact : trente centimètres de graviers sur bedrock se
+travaillent, dix mètres de remplissage non.
+
+Cette épaisseur ne se mesure pas depuis un MNT, mais la largeur du fond de
+vallée la trahit. L'outil sonde donc une section en travers de part et d'autre
+du lit et cherche à quelle distance le terrain se relève. L'optimum n'est pas
+au plus étroit : une gorge évacue tout et n'offre que des marmites, une plaine
+alluviale enfouit. Entre les deux, la vallée qui alterne resserrements et
+petits élargissements est la configuration classique des placiers exploitables.
+
+Le seuil qui marque la sortie du fond de vallée suit la taille du cours d'eau —
+cinq mètres au-dessus du lit sont négligeables dans la vallée de l'Hérault et
+hors d'atteinte au bord d'un ruisseau.
+
+Chaque tronçon exporté porte **ses dix sous-scores séparément**. Le score
 global n'est jamais une boîte noire : la carte affiche la contribution de
 chaque critère, et les curseurs permettent de rejouer la pondération
 instantanément, sans relancer l'analyse.

@@ -134,18 +134,38 @@ function styleTroncon(score) {
 
 /* ---------------------------------------------------------------- scoring -- */
 
-function scoreRejoue(props) {
+/* Doit refleter exactement orpailleur/scoring/model.py : si les deux
+ * divergent, les curseurs afficheraient un classement que le pipeline ne
+ * produirait jamais. */
+const DISPONIBILITE = ['upstream_source', 'fault_proximity'];
+const PLANCHER_SANS_SOURCE = 0.12;
+const DISPONIBILITE_INCONNUE = 0.55;
+
+function moyennePonderee(props, cles) {
   // Renormalisation sur les seuls criteres actifs : mettre un poids a zero doit
   // redistribuer son influence, pas ecraser le score global.
   let somme = 0;
   let total = 0;
-  for (const critere of ETAT.criteres) {
-    const poids = ETAT.poids[critere.cle] || 0;
+  for (const cle of cles) {
+    const poids = ETAT.poids[cle] || 0;
     if (poids <= 0) continue;
-    somme += (props[`s_${critere.cle}`] || 0) * poids;
+    somme += (props[`s_${cle}`] || 0) * poids;
     total += poids;
   }
-  return total > 0 ? somme / total : 0;
+  return total > 0 ? somme / total : null;
+}
+
+function scoreRejoue(props) {
+  const cles = ETAT.criteres.map((c) => c.cle);
+  const piegeage = moyennePonderee(props, cles.filter((c) => !DISPONIBILITE.includes(c)));
+  if (piegeage === null) return 0;
+
+  let dispo = moyennePonderee(props, cles.filter((c) => DISPONIBILITE.includes(c)));
+  if (dispo === null) dispo = DISPONIBILITE_INCONNUE;
+
+  props._piegeage = piegeage;
+  props._disponibilite = dispo;
+  return piegeage * (PLANCHER_SANS_SOURCE + (1 - PLANCHER_SANS_SOURCE) * dispo);
 }
 
 function recalculer() {
@@ -200,6 +220,11 @@ function contenuPopup(props) {
         score ${score.toFixed(3).replace('.', ',')}
         <small>confiance ${props.confiance || '—'}</small>
       </p>
+      <p class="popup__facteurs">
+        <span>piégeage <b>${(props._piegeage ?? 0).toFixed(2).replace('.', ',')}</b></span>
+        <span class="popup__fois">×</span>
+        <span>disponibilité <b>${(props._disponibilite ?? 0).toFixed(2).replace('.', ',')}</b></span>
+      </p>
       <p class="popup__rive">Rive à prospecter : <b>${props.intrados}</b></p>
       ${props.indice_amont ? `<p class="popup__indice">
           Indice en amont : <b>${props.indice_amont}</b>${props.indice_amont_km != null ? ` — ${props.indice_amont_km} km` : ''}
@@ -212,6 +237,7 @@ function contenuPopup(props) {
         <dt>Pente amont</dt><dd>${props.pente_amont === null ? '—' : nombre(props.pente_amont * 100, ' %')}</dd>
         <dt>Largeur estimée</dt><dd>${nombre(props.largeur_estimee_m, ' m', 1)}</dd>
         <dt>Chevelu amont</dt><dd>${nombre(props.chevelu_amont_km, ' km', 2)}</dd>
+        <dt>Fond de vallée</dt><dd>${props.largeur_vallee_m ? nombre(props.largeur_vallee_m, ' m', 0) : '&gt; 320 m'}</dd>
         <dt>Altitude</dt><dd>${nombre(props.altitude_m, ' m', 0)}</dd>
       </dl>
     </div>`;
