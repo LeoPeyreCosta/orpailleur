@@ -16,6 +16,7 @@ dist/
 # reelles sont volumineuses et propres a chaque emprise.
 front/data/*.geojson
 !front/data/demo.geojson
+!front/data/demo-gites.geojson
 front/data/*.txt
 data/cache/
 

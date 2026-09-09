@@ -81,6 +81,19 @@ plusieurs gigaoctets et une installation pénible sous Windows.
 
 ## Utilisation
 
+### Depuis la carte (le plus simple)
+
+```bash
+npm start        # puis http://localhost:8080
+```
+
+**Sélectionner une zone sur la carte**, tracer un rectangle au glisser, puis
+**Lancer l'analyse**. L'avancement s'affiche en direct et le résultat se charge
+tout seul à la fin. L'emprise est limitée à 0,35° de côté (~27 km) : au-delà
+l'analyse dure des dizaines de minutes et sature le service altimétrique.
+
+### En ligne de commande
+
 ```bash
 # 1. Vérifier que les services distants répondent
 python -m orpailleur.cli verifier-sources --bbox 1.19,45.45,1.21,45.47
@@ -129,8 +142,12 @@ python tests/demo_synthetique.py && npm start
   lisibles sur les vues de 1950 et effacés aujourd'hui par l'enrésinement et le
   recalibrage des cours d'eau.
 - **Curseurs de pondération** : reclassent tout le réseau en direct.
-- **Fiche par tronçon** : score, confiance, **rive à prospecter**, sinuosité,
-  pentes locale et amont, largeur estimée, chevelu amont, altitude.
+- **Fiche par tronçon** : score, confiance, **rive à prospecter**, l'indice
+  amont *nommé* (« ancienne mine aurifère à 3,2 km — nom_gite=Lauriéras »),
+  sinuosité, pentes locale et amont, largeur estimée, chevelu amont, altitude.
+- **Gîtes et anciennes mines** en surimpression : cercle pour un gîte, carré
+  pour une mine, doré pour l'or. Voir d'où vient la note vaut mieux que la
+  déduire.
 
 La mention *rive à prospecter* découle du signe de la courbure : dans un
 virage, la charge dense coupe au plus court et se dépose à l'intrados. L'outil
