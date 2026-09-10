@@ -30,9 +30,21 @@ log = logging.getLogger(__name__)
 # rattachable : il portait peut-etre sur une terrasse hors du reseau actuel.
 DISTANCE_RATTACHEMENT_M = 400.0
 
-# Motifs designant un travail alluvionnaire dans les nomenclatures BRGM. Le
-# vocabulaire exact reste a confirmer (voir la sonde, section vocabulaire) :
-# ces motifs sont volontairement larges.
+# Distance au lit en deca de laquelle une occurrence aurifere est tenue pour
+# alluvionnaire.
+#
+# Le discriminant devrait etre le champ de morphologie du gite, mais la
+# nomenclature BRGM est diffusee en codes numeriques (c_morpho vaut 20, 1, 22...)
+# dont les tables de correspondance ne sont pas publiees. On se rabat donc sur
+# la geometrie : un travail alluvionnaire se situe dans le fond de vallee, la ou
+# le cours d'eau a depose sa charge, tandis qu'un gite filonien est dans le
+# socle et peut affleurer n'importe ou sur le versant.
+#
+# C'est un substitut, pas une classification. Il se trompe sur un filon qui
+# affleure precisement dans le lit -- cas reel, mais minoritaire.
+DISTANCE_ALLUVIAL_M = 60.0
+
+# Motifs textuels, utilises si la nomenclature devient un jour lisible.
 MOTIFS_ALLUVIAL = ("alluv", "placer", "eluv", "colluv", "detri", "paleoplacer")
 
 
@@ -73,19 +85,26 @@ def evaluer(segments_geojson, gites_geojson, champ: str = "piegeage",
         props = feat["properties"]
         if not props.get("aurifere"):
             continue
-        if not est_alluvial(props.get("detail", "") + " " + props.get("nom", "")):
-            non_alluviaux += 1
-            continue
         point = reproject(shape(feat["geometry"]), "EPSG:4326", projected)
         idx = arbre.nearest(point)
         if idx is None:
             continue
         idx = int(idx)
-        if geometries[idx].distance(point) > DISTANCE_RATTACHEMENT_M:
+        distance = geometries[idx].distance(point)
+
+        if distance > DISTANCE_RATTACHEMENT_M:
             hors_portee += 1
             continue
+        # Dans le lit, ou libelle explicitement alluvionnaire si la
+        # nomenclature le permet un jour.
+        texte = f"{props.get('detail', '')} {props.get('nom', '')}"
+        if distance > DISTANCE_ALLUVIAL_M and not est_alluvial(texte):
+            non_alluviaux += 1
+            continue
+
         temoins.append({
             "nom": props.get("nom"),
+            "distance_m": round(distance),
             "note": notes[idx],
             "rang": _percentile(notes[idx], notes),
         })
@@ -129,8 +148,9 @@ def rendre(resultat: dict[str, Any]) -> str:
         f"  {resultat['nb_temoins']} temoin(s) alluvionnaire(s) rattache(s)",
     ]
     if resultat["nb_non_alluviaux"]:
-        lignes.append(f"  {resultat['nb_non_alluviaux']} occurrence(s) auriferes ecartee(s) : "
-                      "filoniennes, donc deja utilisees en entree du modele")
+        lignes.append(f"  {resultat['nb_non_alluviaux']} occurrence(s) aurifere(s) ecartee(s) : "
+                      f"a plus de {DISTANCE_ALLUVIAL_M:.0f} m du lit, donc tenues pour")
+        lignes.append("    filoniennes plutot qu'alluvionnaires")
     if resultat["nb_hors_portee"]:
         lignes.append(f"  {resultat['nb_hors_portee']} ecartee(s) : trop loin de tout troncon analyse")
 
@@ -151,10 +171,13 @@ def rendre(resultat: dict[str, Any]) -> str:
         "  Temoins, du mieux classe au moins bien :",
     ]
     for temoin in resultat["temoins"][:15]:
-        lignes.append(f"    rang {temoin['rang']:.3f}  note {temoin['note']:.3f}  {temoin['nom']}")
+        lignes.append(f"    rang {temoin['rang']:.3f}  note {temoin['note']:.3f}  "
+                      f"a {temoin['distance_m']:>3} m du lit  {temoin['nom']}")
 
     lignes += ["", "  " + "-" * 60]
     if resultat["nb_temoins"] < 10:
         lignes.append(f"  Reserve : {resultat['nb_temoins']} temoins ne fondent aucune conclusion")
         lignes.append("  statistique. Ce chiffre indique une tendance, rien de plus.")
+    lignes.append("  Le tri alluvionnaire/filonien repose sur la distance au lit, faute de")
+    lignes.append("  tables de correspondance publiees pour la nomenclature BRGM.")
     return "\n".join(lignes)

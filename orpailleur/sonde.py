@@ -267,6 +267,19 @@ PISTES_IGN = [
 ]
 
 # Couches BRGM candidates pour la geochimie et les indices.
+# Couches reperees dans les catalogues des autres points d'entree BRGM.
+PISTES_BRGM_AUTRES = [
+    ("https://geoservices.brgm.fr/odmgm", "EXPLOIT_FERMEE_P",
+     "exploitations fermees : contiennent-elles d'anciennes sabliers alluvionnaires ?"),
+    ("https://geoservices.brgm.fr/odmgm", "EXPLOIT_FERMEE_L",
+     "idem, objets lineaires"),
+    ("https://geoservices.brgm.fr/odmgm", "ROCHE_MEUBLE_HORS_ENJEUX",
+     "roches meubles : gisements alluvionnaires exploitables"),
+    ("https://geoservices.brgm.fr/risques", "NEOPAL_FAILLE",
+     "failles neotectoniques. Quaternaires, donc SANS rapport avec les filons "
+     "hercyniens qui portent l'or : sondee pour memoire, pas pour usage"),
+]
+
 PISTES_BRGM = [
     ("GITES_PT", "gites mineraux, deja exploite"),
     ("GEOCHIMIE", "hypothese de nom pour la geochimie de l'Inventaire"),
@@ -308,7 +321,20 @@ PISTES_REST = [
     ("Geoplateforme — altimetrie, ressources publiees",
      "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/resources.json",
      {},
-     "liste des ressources altimetriques disponibles, si le service l'expose"),
+     "liste des ressources ; 405 au dernier essai, autre chemin tente ci-dessous"),
+    ("Geoplateforme — altimetrie, catalogue des ressources",
+     "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/resources",
+     {},
+     "meme objectif, sans extension de format"),
+    ("Hub'Eau — debits elabores (chemin v2)",
+     "https://hubeau.eaufrance.fr/api/v2/hydrometrie/obs_elab",
+     {"code_entite": "Y2102010", "grandeur_hydro_elab": "QmM", "size": "3"},
+     "le chemin v1 renvoyait 403 : la version a peut-etre change"),
+    ("Hub'Eau — arsenic, stations du Limousin",
+     "https://hubeau.eaufrance.fr/api/v2/qualite_rivieres/station_pc",
+     {"code_departement": "87,19,23", "size": "5"},
+     "2577 analyses d'arsenic recensees en Haute-Vienne au dernier passage : "
+     "ou sont-elles, et le geocodage permet-il de les rattacher au reseau ?"),
 ]
 
 # Services de tuiles a verifier.
@@ -323,8 +349,11 @@ def _sonder_rest(lignes, libelle, url, params, usage):
     except requests.RequestException as exc:
         lignes.append(f"    [--] {type(exc).__name__}")
         return
-    if r.status_code != 200:
-        lignes.append(f"    [--] HTTP {r.status_code} : {re.sub(r'<[^>]+>', ' ', r.text)[:120]}")
+    # 206 Partial Content : Hub'Eau l'emploie des que le resultat est pagine.
+    # C'est un succes, et le compter comme un echec masquait des jeux entiers.
+    if r.status_code not in (200, 206):
+        message = re.sub(r"[ \t]+", " ", re.sub(r"<[^>]+>", " ", r.text)).strip()
+        lignes.append(f"    [--] HTTP {r.status_code} : {message[:130]}")
         return
     try:
         data = r.json()
@@ -333,14 +362,58 @@ def _sonder_rest(lignes, libelle, url, params, usage):
         return
 
     if isinstance(data, dict):
-        nombre = data.get("count") or len(data.get("data") or data.get("features") or [])
-        premier = (data.get("data") or data.get("features") or [None])[0]
-        lignes.append(f"    [OK] {nombre} enregistrement(s)")
+        entrees = (data.get("data") or data.get("features")
+                   or data.get("elevations") or data.get("resources") or [])
+        nombre = data.get("count", len(entrees))
+        lignes.append(f"    [OK] HTTP {r.status_code} — {nombre} enregistrement(s)")
+        premier = entrees[0] if entrees else None
         if isinstance(premier, dict):
             champs = sorted(premier.get("properties", premier))
-            lignes.append(f"    champs : {', '.join(champs[:18])}")
+            lignes.append(f"    champs : {', '.join(champs[:20])}")
+            extrait = {k: premier.get(k) for k in list(champs)[:6]}
+            lignes.append(f"    exemple : {str(extrait)[:250]}")
+        elif premier is not None:
+            lignes.append(f"    exemple : {str(premier)[:150]}")
     else:
-        lignes.append(f"    [OK] {str(data)[:150]}")
+        lignes.append(f"    [OK] HTTP {r.status_code} — {str(data)[:150]}")
+
+
+def _getfeatureinfo(lignes, url, couche, bbox):
+    """Interroge le WMS en un point, pour lire des libelles plutot que des codes.
+
+    Le WFS livre la nomenclature des gites en codes numeriques dont les tables
+    de correspondance ne sont pas publiees. Un serveur WMS applique en revanche
+    ses propres modeles de mise en forme : GetFeatureInfo renvoie parfois la
+    version decodee de ces memes champs. C'est le seul angle restant sans
+    documentation.
+    """
+    minx, miny, maxx, maxy = bbox
+    for format_info in ("text/html", "text/plain", "application/vnd.ogc.gml", "application/json"):
+        params = {
+            "SERVICE": "WMS", "VERSION": "1.1.1", "REQUEST": "GetFeatureInfo",
+            "LAYERS": couche, "QUERY_LAYERS": couche,
+            "SRS": "EPSG:4326", "BBOX": f"{minx},{miny},{maxx},{maxy}",
+            "WIDTH": "512", "HEIGHT": "512", "X": "256", "Y": "256",
+            "INFO_FORMAT": format_info, "FEATURE_COUNT": "5",
+        }
+        try:
+            r = requests.get(url, params=params, timeout=TIMEOUT,
+                             headers={"User-Agent": USER_AGENT})
+        except requests.RequestException as exc:
+            lignes.append(f"    [--] {format_info} : {type(exc).__name__}")
+            continue
+        if r.status_code != 200 or not r.text.strip():
+            lignes.append(f"    [--] {format_info} : HTTP {r.status_code}")
+            continue
+
+        texte = re.sub(r"<[^>]+>", " ", r.text)
+        texte = re.sub(r"\s+", " ", texte).strip()
+        if not texte or "ServiceException" in r.text:
+            lignes.append(f"    [--] {format_info} : reponse vide ou exception")
+            continue
+        lignes.append(f"    [OK] {format_info} — {len(texte)} caracteres")
+        lignes.append(f"       {texte[:600]}")
+        return
 
 
 def _vocabulaire(lignes, url, typenames, bbox, versions, connu, champs_cibles):
@@ -459,6 +532,15 @@ def executer(chemin: str | Path) -> Path:
              [t for t, _ in PISTES_BRGM], BBOX_LARGE,
              versions=("1.0.0", "1.1.0"), connu=CONNU_BRGM)
 
+    lignes.append("")
+    lignes.append("  Autres points d'entree BRGM :")
+    for url, typename, usage in PISTES_BRGM_AUTRES:
+        lignes.append(f"    . {typename} ({url.rsplit('/', 1)[-1]}) — {usage}")
+    lignes.append("")
+    for url, typename, _usage in PISTES_BRGM_AUTRES:
+        _balayer(lignes, url, [typename], BBOX_LARGE,
+                 versions=("1.0.0", "1.1.0"), connu=CONNU_BRGM)
+
     # ------------------------------------------------- E. vocabulaire
     _section(lignes, "E. VOCABULAIRE DES GITES ET MINES")
     lignes.append("  Connaitre le nom d'un champ ne sert a rien tant qu'on ignore ce qu'il")
@@ -473,6 +555,16 @@ def executer(chemin: str | Path) -> Path:
                  champs_cibles=("type", "morpho", "gito", "group", "subst",
                                 "statut", "exploit", "taille", "potentiel",
                                 "production", "ressource", "unite"))
+
+    lignes.append("")
+    lignes.append("  Tentative de decodage par le WMS. Le WFS ne livre que des codes")
+    lignes.append("  numeriques ; un serveur WMS applique ses propres modeles de mise en")
+    lignes.append("  forme et renvoie parfois ces memes champs en clair.")
+    lignes.append("")
+    for couche in ("GITES_PT", "MINES_PT"):
+        lignes.append(f"  {couche} :")
+        _getfeatureinfo(lignes, "https://geoservices.brgm.fr/geologie", couche, BBOX_LARGE)
+        lignes.append("")
 
     # ------------------------------------------------- F. API REST
     _section(lignes, "F. API REST")

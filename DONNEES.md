@@ -23,7 +23,24 @@ annoncés sont souvent faux.
 
 ## Repérées, à vérifier
 
-### 1. Géochimie des sédiments de ruisseau (BRGM) — priorité haute
+### 1. Géochimie des sédiments de ruisseau (BRGM) — **non diffusée en WFS**
+
+*Sondé le 10/09/2026 : la piste est fermée par cette voie.* Les sept points
+d'entrée BRGM testés répondent (`geologie`, `odmgm`, `risques`) ou n'existent
+pas (`geochimie`, `mineral`, `inventaire`), et aucun ne publie de couche
+géochimique. Les hypothèses de nommage `GEOCHIMIE`, `GEOCHIMIE_SEDIMENT`,
+`SEDIMENT_RUISSEAU`, `INVENTAIRE_MINIER`, `ECHANTILLON` renvoient toutes
+« TYPENAME doesn't exist in this server ».
+
+Les 345 000 analyses existent, mais restent derrière i-InfoTerre ou une
+demande auprès du BRGM. À rouvrir seulement par ce canal.
+
+**Compensation partielle trouvée** : Hub'Eau expose des analyses d'**arsenic**
+en cours d'eau — 2 577 rien qu'en Haute-Vienne. L'arsenic est le traceur
+classique des minéralisations aurifères. Ce n'est pas de l'or mesuré, mais
+c'est un indicateur géochimique réel et librement accessible. Voir §3.
+
+### 1 bis. Ce que le sondage a confirmé utilisable
 
 L'Inventaire minier national a collecté et analysé **plus de 345 000
 échantillons** de sédiments de ruisseau et de sols entre 1975 et 1991, couvrant
@@ -45,6 +62,27 @@ d'au moins 2 km en aval.
 BRGM sont documentés (`geoservices.brgm.fr`), et un point d'entrée `odmgm`
 existe, mais rien ne dit que la géochimie de l'Inventaire y figure plutôt que
 derrière i-InfoTerre. La sonde teste cette hypothèse.
+
+Toutes ces couches Géoplateforme répondent en **WFS 2.0, `lon,lat`, JSON** :
+
+| Couche | Apport |
+|---|---|
+| `BDTOPO_V3:surface_hydrographique` | polygone de la surface en eau → **largeur réelle** du lit |
+| `BDTOPO_V3:troncon_de_route` | accessibilité, avec `acces_pieton` et `acces_vehicule_leger` |
+| `BDTOPO_V3:plan_d_eau` | retenues, où l'or s'enfouit sous les fines |
+| `BDTOPO_V3:noeud_hydrographique` | confluences déclarées, avec liens amont/aval explicites |
+| `BDCARTO_V5:troncon_hydrographique` | porte `sens_de_l_ecoulement` — contrôle de mon orientation par l'altitude |
+
+Le BRGM répond en **WFS 1.0, GML** pour `LITHO_1M_SIMPLIFIEE`, `GITES_PT`,
+`MINES_PT`, `C50_P_STRUCT`, `SCAN_F_GEOL50_CATALOG`.
+
+**Obstacle non résolu** : la nomenclature des gîtes est diffusée en **codes
+numériques** (`c_morpho` vaut 20, 1, 22, 7, 24 ; `c_type` vaut 3, 4, 6, 2, 1)
+dont les tables de correspondance ne sont pas publiées. Seul `c_substance` est
+en clair (`Au`, `Sb`, `Ti`, `As`). Faute de pouvoir distinguer un gîte filonien
+d'un travail alluvionnaire par ce champ, la validation se rabat sur la distance
+au lit. La sonde tente désormais un décodage par `GetFeatureInfo` du WMS, qui
+applique parfois ses propres modèles de mise en forme.
 
 ### 2. IGN LiDAR HD — priorité haute
 
@@ -73,7 +111,18 @@ couverture complète prévue fin 2026.
 change le modèle d'exécution de l'outil (aujourd'hui entièrement sur services
 distants, sans GDAL). À envisager comme mode optionnel sur une zone restreinte.
 
-### 3. Hub'Eau — hydrométrie
+### 3. Hub'Eau — hydrométrie et qualité
+
+*Sondé : le service répond.* Attention, il renvoie **HTTP 206** dès que le
+résultat est paginé — un succès, que ma première sonde comptait à tort comme un
+échec et qui masquait des jeux entiers.
+
+**Qualité des rivières** : 2 577 analyses d'**arsenic** recensées en
+Haute-Vienne. Traceur classique des minéralisations aurifères, librement
+accessible, et géocodé. C'est la meilleure compensation à l'indisponibilité de
+la géochimie BRGM.
+
+**Hydrométrie**
 
 API REST (JSON, GeoJSON, CSV) exposant les hauteurs et débits du réseau
 français : débits journaliers et mensuels moyens, débits instantanés maximaux
@@ -119,6 +168,16 @@ le chevelu cumulé.
   d'une grève sèche, et l'orthophoto IGN à 20 cm fait déjà mieux à l'œil.
   L'automatiser demanderait un travail de classification sans rapport avec le
   reste de l'outil.
-- **Couches de failles BRGM** — aucune couche dédiée n'est publiée par ce
-  service. `C50_L_DIVERS` en contient une partie, mais éparse : six objets sur
-  l'emprise de test.
+- **Couches de failles BRGM** — aucune couche dédiée n'est publiée par le
+  service `geologie`. `C50_L_DIVERS` en contient une partie, mais éparse : six
+  objets sur l'emprise de test. Le service `risques` publie bien
+  `NEOPAL_FAILLE`, mais ce sont des **failles néotectoniques quaternaires**,
+  sans rapport avec les filons hercyniens qui portent l'or en France.
+  L'intégrer ajouterait du bruit au critère, pas du signal : la sonde la teste
+  pour mémoire, le modèle ne l'utilise pas.
+- **`GEOGRAPHICALGRIDSYSTEMS.CASSINI`** — cet identifiant n'existe pas. La
+  carte servait des tuiles vides sans aucune erreur depuis l'origine. Les vrais
+  identifiants sont `BNF-IGNF_...` et `AN-IGNF_...` ; le premier est
+  désormais utilisé. Le sondage a également révélé
+  `GEOGRAPHICALGRIDSYSTEMS.ETATMAJOR10`, bien plus fine que la 1/40 000, et
+  `GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN50.1950` — tous deux ajoutés à la carte.

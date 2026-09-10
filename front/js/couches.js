@@ -35,16 +35,33 @@ const FONDS = [
     note: 'Avant enrésinement et recalibrage : anciens placers et chenaux visibles.',
   },
   {
-    id: 'etatmajor',
-    nom: "Carte d'état-major (1820-1866)",
-    layer: 'GEOGRAPHICALGRIDSYSTEMS.ETATMAJOR40',
-    style: 'normal', format: 'image/jpeg', maxZoom: 15,
-    note: 'Mentionne parfois lavoirs, sablières et anciens travaux.',
+    id: 'scan50_1950',
+    nom: 'Carte topographique de 1950',
+    layer: 'GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN50.1950',
+    style: 'normal', format: 'image/jpeg', maxZoom: 16,
+    note: 'Avant recalibrage des cours d\'eau et enrésinement.',
   },
   {
+    id: 'etatmajor10',
+    nom: "État-major au 1/10 000 (1820-1866)",
+    layer: 'GEOGRAPHICALGRIDSYSTEMS.ETATMAJOR10',
+    style: 'normal', format: 'image/jpeg', maxZoom: 16,
+    note: 'Bien plus fine que la 1/40 000 : lavoirs et travaux y sont lisibles.',
+  },
+  {
+    id: 'etatmajor',
+    nom: "État-major au 1/40 000 (1820-1866)",
+    layer: 'GEOGRAPHICALGRIDSYSTEMS.ETATMAJOR40',
+    style: 'normal', format: 'image/jpeg', maxZoom: 15,
+    note: 'Couverture nationale, mentionne parfois sablières et anciens travaux.',
+  },
+  {
+    // Le nom sans prefixe, longtemps utilise ici, n'existe pas : la couche
+    // etait servie vide, sans aucune erreur. Identifiant reel releve par la
+    // commande "sonder" sur les capacites WMTS.
     id: 'cassini',
     nom: 'Carte de Cassini (XVIIIe)',
-    layer: 'GEOGRAPHICALGRIDSYSTEMS.CASSINI',
+    layer: 'BNF-IGNF_GEOGRAPHICALGRIDSYSTEMS.CASSINI',
     style: 'normal', format: 'image/jpeg', maxZoom: 15,
   },
   {
