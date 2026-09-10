@@ -149,17 +149,20 @@ l'analyse dure des dizaines de minutes et sature le service altimétrique.
 
 ### En ligne de commande
 
+Le lanceur `./orp` trouve l'interpréteur du projet tout seul : ni environnement
+virtuel à activer, ni hésitation entre `python` et `python3`.
+
 ```bash
 # 1. Vérifier que les services distants répondent
-python -m orpailleur.cli verifier-sources --bbox 1.19,45.45,1.21,45.47
+./orp verifier-sources --bbox 1.19,45.45,1.21,45.47
 
 # 1 bis. Diagnostic complet dans un fichier (à joindre en cas de problème) :
 #        teste chaque service, exécute une analyse réduite, et si un nom de
 #        couche WFS est erroné, liste les couches réellement publiées.
-python -m orpailleur.cli diagnostic --sortie diagnostic.txt
+./orp diagnostic --sortie diagnostic.txt
 
 # 2. Analyser une emprise (minlon,minlat,maxlon,maxlat en degrés WGS84)
-python -m orpailleur.cli analyser \
+./orp analyser \
     --bbox 1.14,45.44,1.27,45.52 \
     --sortie front/data/saint-yrieix.geojson \
     --rapport front/data/saint-yrieix.txt
@@ -181,7 +184,7 @@ Options utiles :
 ### Évaluer le modèle
 
 ```bash
-python -m orpailleur.cli valider --entree front/data/saint-yrieix.geojson
+./orp valider --entree front/data/saint-yrieix.geojson
 ```
 
 Confronte le modèle aux **anciens travaux alluvionnaires** connus du BRGM :
@@ -202,7 +205,7 @@ dizaine de témoins, rien n'est statistiquement fondé.
 ### Sonder les services
 
 ```bash
-python -m orpailleur.cli sonder --sortie sonde.txt
+./orp sonder --sortie sonde.txt
 ```
 
 Inventorie ce que les services publient réellement — catalogues de couches,
@@ -213,7 +216,7 @@ documentation annonce s'est révélé faux trois fois sur trois dans ce projet.
 Sans réseau, un jeu de démonstration synthétique permet de découvrir la carte :
 
 ```bash
-python tests/demo_synthetique.py && npm start
+.venv/bin/python tests/demo_synthetique.py && npm start
 ```
 
 ---
