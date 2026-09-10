@@ -140,6 +140,7 @@ function styleTroncon(score) {
 const DISPONIBILITE = ['upstream_source', 'fault_proximity'];
 const PLANCHER_SANS_SOURCE = 0.12;
 const DISPONIBILITE_INCONNUE = 0.55;
+const PENALITE_LIT_STAGNANT = 0.15;
 
 function moyennePonderee(props, cles) {
   // Renormalisation sur les seuls criteres actifs : mettre un poids a zero doit
@@ -165,7 +166,10 @@ function scoreRejoue(props) {
 
   props._piegeage = piegeage;
   props._disponibilite = dispo;
-  return piegeage * (PLANCHER_SANS_SOURCE + (1 - PLANCHER_SANS_SOURCE) * dispo);
+  const note = piegeage * (PLANCHER_SANS_SOURCE + (1 - PLANCHER_SANS_SOURCE) * dispo);
+  // Retenue ou étang : disqualification, pas pondération. Appliquée ici aussi
+  // pour que les curseurs reproduisent exactement le calcul du pipeline.
+  return props.lit_stagnant ? note * PENALITE_LIT_STAGNANT : note;
 }
 
 function recalculer() {
@@ -225,7 +229,10 @@ function contenuPopup(props) {
         <span class="popup__fois">×</span>
         <span>disponibilité <b>${(props._disponibilite ?? 0).toFixed(2).replace('.', ',')}</b></span>
       </p>
-      <p class="popup__rive">Rive à prospecter : <b>${props.intrados}</b></p>
+      ${props.lit_stagnant ? `<p class="popup__alerte">Lit en ${props.nature_du_lit} —
+          l'or y est enfoui sous les fines. Score fortement minoré.</p>` : ''}
+      <p class="popup__rive">Rive à prospecter : <b>${props.intrados}</b>${
+        props.acces_m != null ? ` — accès à ${props.acces_m} m` : ''}</p>
       ${props.indice_amont ? `<p class="popup__indice">
           Indice en amont : <b>${props.indice_amont}</b>${props.indice_amont_km != null ? ` — ${props.indice_amont_km} km` : ''}
           ${props.indice_amont_detail ? `<br><span class="popup__detail">${props.indice_amont_detail}</span>` : ''}
@@ -235,9 +242,11 @@ function contenuPopup(props) {
         <dt>Sinuosité</dt><dd>${nombre(props.sinuosite, '', 2)}</dd>
         <dt>Pente locale</dt><dd>${props.pente_locale === null ? '—' : nombre(props.pente_locale * 100, ' %')}</dd>
         <dt>Pente amont</dt><dd>${props.pente_amont === null ? '—' : nombre(props.pente_amont * 100, ' %')}</dd>
-        <dt>Largeur estimée</dt><dd>${nombre(props.largeur_estimee_m, ' m', 1)}</dd>
+        <dt>Largeur du lit</dt><dd>${nombre(props.largeur_estimee_m, ' m', 1)}${
+          props.largeur_mesuree ? ' <small>mesurée</small>' : ' <small>estimée</small>'}</dd>
         <dt>Chevelu amont</dt><dd>${nombre(props.chevelu_amont_km, ' km', 2)}</dd>
         <dt>Fond de vallée</dt><dd>${props.largeur_vallee_m ? nombre(props.largeur_vallee_m, ' m', 0) : '&gt; 320 m'}</dd>
+        ${props.acces_m != null ? `<dt>Accès le plus proche</dt><dd>${props.acces_m} m</dd>` : ''}
         <dt>Altitude</dt><dd>${nombre(props.altitude_m, ' m', 0)}</dd>
       </dl>
     </div>`;
@@ -257,7 +266,8 @@ function rafraichirListe() {
         <span class="pastille" style="background:${couleurScore(p._score)}"></span>
         <span class="corps">
           <b>${p.nom}</b>
-          <em>${p._score.toFixed(3).replace('.', ',')} · ${p.intrados}</em>
+          <em>${p._score.toFixed(3).replace('.', ',')} · ${p.intrados}${
+            p.acces_m != null ? ` · accès ${p.acces_m} m` : ''}</em>
         </span>
       </li>`;
   }).join('') || '<li class="vide">Aucun tronçon au-dessus du seuil.</li>';

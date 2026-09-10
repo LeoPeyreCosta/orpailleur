@@ -44,6 +44,29 @@ sources:
       url: "https://overpass-api.de/api/interpreter"
       waterways: ["river", "stream"]
 
+  # Surfaces en eau : polygone du lit, donc largeur mesuree plutot que devinee
+  # a partir des quatre paliers de "classe_de_largeur". La largeur intervient
+  # dans quatre criteres, une classe grossiere s'y propage partout.
+  surfaces_eau:
+    url: "https://data.geopf.fr/wfs/ows"
+    typename: "BDTOPO_V3:surface_hydrographique"
+    version: "2.0.0"
+    page_size: 1000
+    max_features: 8000
+
+  # Routes et chemins. L'accessibilite ne dit rien de la presence d'or et
+  # n'entre donc pas dans le score : elle est exportee comme attribut, pour
+  # preparer une sortie.
+  acces:
+    url: "https://data.geopf.fr/wfs/ows"
+    typename: "BDTOPO_V3:troncon_de_route"
+    version: "2.0.0"
+    page_size: 1000
+    max_features: 12000
+    marge_m: 2500            # emprise elargie : la voie la plus proche d'une
+                             # cible de bordure est souvent hors fenetre
+    natures_exclues: ["Escalier", "Bac ou liaison maritime"]
+
   elevation:
     provider: ign_elevation_api
     # Service ALTIMETRIQUE PONCTUEL. Ne pas confondre avec elevationLine.json,
@@ -160,6 +183,12 @@ scoring:
   #        sans mesure a l'appui (voir REFERENCES.md)
   #   0.0  dilution ignoree, comportement des versions anterieures
   exposant_dilution: 0.5
+
+  # Penalite appliquee a un troncon noye dans une retenue ou un etang. Ce n'est
+  # pas un critere parmi d'autres mais une disqualification : l'eau y stagne,
+  # les fines recouvrent le fond, et l'or se retrouve sous des metres de vase
+  # hors d'atteinte. Une belle geometrie de lit n'y change rien.
+  penalite_lit_stagnant: 0.15
 
   # Un troncon doit depasser ce score pour apparaitre dans l'export "cibles".
   target_threshold: 0.55

@@ -160,6 +160,30 @@ def synthetic_faults(cfg, bbox, projected_crs):
     return geo_src.FaultLayer([LineString([(X0 - 3000, Y0 - 2400), (X0 + 3000, Y0 - 2600)])])
 
 
+def synthetic_surfaces(cfg, bbox, projected_crs):
+    """Lit large en aval, et une retenue barrant le cours d'eau.
+
+    La retenue sert a eprouver la disqualification : un troncon noye doit
+    chuter quelles que soient ses qualites geometriques.
+    """
+    from shapely.geometry import Polygon
+    from orpailleur.sources.surfaces import SurfacesEau
+
+    stem = main_stem()
+    lit = stem.buffer(3.5)                      # 7 m de large sur tout le trace
+    centre = stem.interpolate(5200.0)
+    retenue = Polygon([(centre.x - 45, centre.y - 120), (centre.x + 45, centre.y - 120),
+                       (centre.x + 45, centre.y + 120), (centre.x - 45, centre.y + 120)])
+    return SurfacesEau([lit, retenue], ["Ecoulement naturel", "Retenue"])
+
+
+def synthetic_acces(cfg, bbox, projected_crs):
+    """Une route longeant la vallee a 250 m a l'est."""
+    from orpailleur.sources.acces import ReseauRoutier
+    route = LineString([(X0 + 250, Y0 + 200), (X0 + 250, Y0 - 6500)])
+    return ReseauRoutier([route], ["Route à 1 chaussée D704"])
+
+
 def synthetic_occurrences(cfg, bbox, projected_crs):
     """Une ancienne mine d'or sur le versant du bief amont."""
     from shapely.geometry import Point
@@ -185,6 +209,8 @@ def run() -> int:
     geo_src.fetch_faults = synthetic_faults
     gites_src.fetch = synthetic_occurrences
     pipeline.gites_src.fetch = synthetic_occurrences
+    pipeline.surf_src.fetch = synthetic_surfaces
+    pipeline.acces_src.fetch = synthetic_acces
 
     cfg = Config.load()
     bbox = (1.14, 45.44, 1.27, 45.52)

@@ -17,6 +17,8 @@ annoncés sont souvent faux.
 | **BRGM `LITHO_1M_SIMPLIFIEE`** | lithologie | WFS 1.0, GML |
 | **BRGM `GITES_PT` / `MINES_PT`** | gîtes minéraux et anciennes mines, avec substance | WFS 1.0, GML |
 | **BRGM `C50_L_DIVERS`** | objets structuraux linéaires | WFS 1.0, GML |
+| **IGN BD TOPO** `surface_hydrographique` | largeur **mesurée** du lit, nature de la surface | WFS 2.0, JSON |
+| **IGN BD TOPO** `troncon_de_route` | accessibilité : distance à la voie la plus proche | WFS 2.0, JSON |
 | **OpenStreetMap Overpass** | repli hydrographique | API POST |
 
 ---
@@ -67,9 +69,9 @@ Toutes ces couches Géoplateforme répondent en **WFS 2.0, `lon,lat`, JSON** :
 
 | Couche | Apport |
 |---|---|
-| `BDTOPO_V3:surface_hydrographique` | polygone de la surface en eau → **largeur réelle** du lit |
-| `BDTOPO_V3:troncon_de_route` | accessibilité, avec `acces_pieton` et `acces_vehicule_leger` |
-| `BDTOPO_V3:plan_d_eau` | retenues, où l'or s'enfouit sous les fines |
+| ~~`BDTOPO_V3:surface_hydrographique`~~ | **intégrée** — largeur mesurée du lit |
+| ~~`BDTOPO_V3:troncon_de_route`~~ | **intégrée** — accessibilité |
+| `BDTOPO_V3:plan_d_eau` | redondant : `surface_hydrographique` porte déjà la nature `Retenue` |
 | `BDTOPO_V3:noeud_hydrographique` | confluences déclarées, avec liens amont/aval explicites |
 | `BDCARTO_V5:troncon_hydrographique` | porte `sens_de_l_ecoulement` — contrôle de mon orientation par l'altitude |
 

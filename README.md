@@ -289,10 +289,19 @@ tests/          banc d'essai synthétique hors ligne
   calibration qu'il faut interroger, pas la rivière.
 - Le score est **absolu**, pas relatif à l'emprise : une zone médiocre ne
   produit pas de bonnes cibles par simple effet de classement.
-- La largeur du lit est souvent estimée par une relation empirique quand la
-  BD TOPO ne la renseigne pas ; les critères qui en dépendent
-  (`meander_inner_bend`, `width_expansion`) sont alors moins fiables. Le champ
-  `confiance` de chaque tronçon en rend compte.
+- La largeur du lit est **mesurée** sur le polygone de surface en eau de la
+  BD TOPO quand il existe, et estimée par une relation empirique sinon — les
+  petits écoulements n'y figurent qu'en ligne. La fiche indique lequel des deux
+  s'applique. Quatre critères en dépendent (`meander_inner_bend`,
+  `width_expansion`, `low_gradient`, `confinement`), d'où l'intérêt de la
+  mesure là où elle est possible.
+- Un tronçon noyé dans une **retenue** ou un étang est disqualifié, non
+  pénalisé à la marge : son score est réduit d'un facteur 0,15 quelles que
+  soient ses qualités géométriques. L'eau y stagne, les fines recouvrent le
+  fond, et l'or se retrouve sous des mètres de vase.
+- L'**accessibilité** (distance à la voie la plus proche) est un attribut, pas
+  un critère : elle ne dit rien de la présence d'or, seulement de l'effort pour
+  aller voir. Une bonne cible au fond d'un vallon reste une bonne cible.
 - La géologie harmonisée du BRGM au 1/50 000 ne couvre pas uniformément le
   territoire ; à défaut, la carte au 1/1 000 000 est bien plus grossière.
 - L'outil ignore totalement le volet réglementaire. La prospection en cours

@@ -25,8 +25,10 @@ from .geom import profile as prof_mod
 from .geom import segmentation as seg_mod
 from .scoring import criteria, model
 from .sources import geology as geo_src
+from .sources import acces as acces_src
 from .sources import gites as gites_src
 from .sources import hydro as hydro_src
+from .sources import surfaces as surf_src
 from .sources.elevation import ElevationClient
 
 log = logging.getLogger(__name__)
@@ -107,6 +109,15 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         log.info("Acquisition des gites et anciennes mines...")
         occurrences = gites_src.fetch(cfg, bbox_large, projected)
 
+    log.info("Acquisition des surfaces en eau...")
+    surfaces = surf_src.fetch(cfg, bbox_large, projected)
+
+    # Le reseau routier n'a pas besoin de la marge amont : seule compte la voie
+    # la plus proche des cibles, donc une marge modeste autour de la fenetre.
+    bbox_acces = bbox_elargie(bbox_wgs84, float(cfg.get("sources.acces.marge_m", 2500)), projected)
+    log.info("Acquisition du reseau d'acces...")
+    routes = acces_src.fetch(cfg, bbox_acces, projected)
+
     rayon = float(cfg.get("sources.occurrences.rayon_versant_m", 2000))
     edge_classes = _edge_classes(network, formations, occurrences, rayon)
     confluences = _confluence_positions(
@@ -118,11 +129,17 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     decay = cfg.section("scoring.decay")
     upstream_scale = float(decay.get("upstream_source_m", 25000))
     exposant_dilution = float(cfg.get("scoring.exposant_dilution", 0.5))
+    penalite_stagnant = float(cfg.get("scoring.penalite_lit_stagnant", 0.15))
     upstream_cache: dict = {}
+
+    # Largeur de chaque troncon, mesuree si la couche des surfaces en eau la
+    # porte, estimee sinon. Calculee une fois pour toutes : quatre criteres en
+    # dependent, et les faire diverger serait une source d'incoherence.
+    largeur_troncon, nature_lit = _mesurer_largeurs(segments, chains, surfaces, accumulation)
 
     # Largeurs de tous les troncons, y compris hors fenetre : l'elargissement
     # se mesure par rapport a l'amont, qui deborde souvent de la fenetre.
-    largeurs = _largeurs_par_brin(segments, accumulation)
+    largeurs = _largeurs_par_brin(segments, largeur_troncon)
 
     retenus = [s for s in segments if s.geometry.intersects(interet)]
     log.info("Scoring de %d troncons dans la fenetre (%d hors fenetre servent la topologie).",
@@ -131,14 +148,15 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     confinements = {}
     if elevation and cfg.get("segmentation.sections_en_travers", True):
         confinements = _mesurer_encaissement(
-            retenus, chains, profiles, largeurs, accumulation, elevation, projected)
+            retenus, chains, profiles, largeur_troncon, elevation, projected)
 
     for seg in retenus:
         _score_segment(
             seg, network, chains, profiles, accumulation, confluences,
             formations, faults, occurrences, edge_classes, upstream_cache,
-            largeurs, confinements, weights, decay, upstream_scale, exposant_dilution,
-            sinu_win, slope_win, projected,
+            largeurs, largeur_troncon, nature_lit, routes, confinements,
+            weights, decay, upstream_scale, exposant_dilution,
+            sinu_win, slope_win, projected, penalite_stagnant,
         )
 
     model.rank(retenus, float(cfg.get("scoring.target_threshold", 0.55)))
@@ -152,6 +170,8 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         "occurrences": occurrences,
         "n_occurrences": len(occurrences),
         "n_occurrences_or": occurrences.nb_aurifere,
+        "n_surfaces_eau": len(surfaces),
+        "n_troncons_acces": len(routes),
         "projected_crs": projected,
     }
 
@@ -179,7 +199,7 @@ def _endpoint_elevations(network, elevation: ElevationClient, projected: str):
     return {k: (v[0], v[1]) for k, v in out.items()}
 
 
-def _mesurer_encaissement(segments, chains, profiles, largeurs, accumulation,
+def _mesurer_encaissement(segments, chains, profiles, largeur_troncon,
                           elevation, projected) -> dict[int, float | None]:
     """Largeur du fond de vallee pour chaque troncon.
 
@@ -219,20 +239,54 @@ def _mesurer_encaissement(segments, chains, profiles, largeurs, accumulation,
             continue
         profil = profiles.get(seg.chain_id)
         z_lit = profil.elevation_at(seg.mid_m) if profil else None
-        largeur_lit = morpho.estimate_width(seg.props, accumulation.get(seg.edge_index, 0.0))
         resultat[seg.index] = conf_mod.largeur_fond_de_vallee(
-            mesures[:n], mesures[n:], z_lit, largeur_lit)
+            mesures[:n], mesures[n:], z_lit, largeur_troncon[seg.index])
 
     log.info("%s", elevation.bilan())
     return resultat
 
 
-def _largeurs_par_brin(segments, accumulation) -> dict[int, list[tuple[float, float]]]:
-    """Largeur estimee de chaque troncon, rangee par brin et par abscisse."""
+def _mesurer_largeurs(segments, chains, surfaces, accumulation):
+    """Largeur du lit de chaque troncon, et nature de la surface rencontree.
+
+    La mesure sur le polygone de surface en eau prime sur l'estimation par
+    classe : celle-ci range tous les cours d'eau en quatre paliers, et la
+    largeur alimente quatre criteres a la fois. Les petits ecoulements, absents
+    de cette couche, gardent l'estimation.
+    """
+    largeurs: dict[int, float] = {}
+    natures: dict[int, str] = {}
+    mesures = 0
+
+    for seg in segments:
+        estimee = morpho.estimate_width(seg.props, accumulation.get(seg.edge_index, 0.0))
+        if not len(surfaces):
+            largeurs[seg.index] = estimee
+            continue
+
+        chain = chains[seg.chain_id]
+        centre = chain.geometry.interpolate(seg.mid_m)
+        perp = conf_mod.direction_perpendiculaire(chain.geometry, seg.mid_m)
+        mesuree, nature = surfaces.mesurer(centre, perp)
+        if nature:
+            natures[seg.index] = nature
+        if mesuree and mesuree > 0:
+            largeurs[seg.index] = mesuree
+            mesures += 1
+        else:
+            largeurs[seg.index] = estimee
+
+    if len(surfaces):
+        log.info("Largeur du lit : %d mesuree(s) sur %d troncons, le reste estime.",
+                 mesures, len(segments))
+    return largeurs, natures
+
+
+def _largeurs_par_brin(segments, largeur_troncon) -> dict[int, list[tuple[float, float]]]:
+    """Largeurs rangees par brin et par abscisse, pour le critere d'elargissement."""
     par_brin: dict[int, list[tuple[float, float]]] = {}
     for seg in segments:
-        largeur = morpho.estimate_width(seg.props, accumulation.get(seg.edge_index, 0.0))
-        par_brin.setdefault(seg.chain_id, []).append((seg.start_m, largeur))
+        par_brin.setdefault(seg.chain_id, []).append((seg.start_m, largeur_troncon[seg.index]))
     for entrees in par_brin.values():
         entrees.sort()
     return par_brin
@@ -353,14 +407,15 @@ def _upstream_contributions(network, edge_index: int, edge_classes, scale_m: flo
 
 def _score_segment(seg, network, chains, profiles, accumulation, confluences,
                    formations, faults, occurrences, edge_classes, upstream_cache,
-                   largeurs, confinements, weights, decay, upstream_scale, exposant_dilution,
-                   sinu_win, slope_win, projected) -> None:
+                   largeurs, largeur_troncon, nature_lit, routes, confinements,
+                   weights, decay, upstream_scale, exposant_dilution,
+                   sinu_win, slope_win, projected, penalite_stagnant) -> None:
     chain = chains[seg.chain_id]
     mid = seg.mid_m
     upstream_len = accumulation.get(seg.edge_index, 0.0)
 
     # --- morphometrie
-    width = morpho.estimate_width(seg.props, upstream_len)
+    width = largeur_troncon[seg.index]
     sinuos = morpho.sinuosity(chain.geometry, mid, sinu_win)
     radius, turn = morpho.curvature(chain.geometry, mid, morpho.curvature_window(width))
     scores: dict[str, float] = {
@@ -429,6 +484,16 @@ def _score_segment(seg, network, chains, profiles, accumulation, confluences,
     # --- agregation
     total = model.aggregate(scores, weights)
     deux_facteurs = model.facteurs(scores, weights)
+
+    # Un lit noye dans une retenue est disqualifie, non penalise a la marge :
+    # l'eau y stagne, les fines recouvrent le fond, et l'or se retrouve sous
+    # des metres de vase. Aucune qualite geometrique du lit n'y change rien,
+    # d'ou un facteur applique au score entier plutot qu'un critere de plus.
+    stagnant = surf_src.est_stagnante(nature_lit.get(seg.index))
+    if stagnant:
+        total = round(total * penalite_stagnant, 4)
+
+    distance_acces, voie_acces = routes.plus_proche(seg.geometry) if len(routes) else (None, None)
     seg.metrics = {
         "score": total,
         "piegeage": deux_facteurs["piegeage"],
@@ -444,6 +509,11 @@ def _score_segment(seg, network, chains, profiles, accumulation, confluences,
         "pente_amont": None if upstream_slope is None else round(upstream_slope, 5),
         "chevelu_amont_km": round(upstream_len / 1000.0, 2),
         "largeur_vallee_m": confinements.get(seg.index),
+        "largeur_mesuree": seg.index in nature_lit or None,
+        "nature_du_lit": nature_lit.get(seg.index),
+        "lit_stagnant": stagnant,
+        "acces_m": distance_acces,
+        "acces_voie": voie_acces,
         "altitude_m": None if profile is None else _round_opt(profile.elevation_at(mid)),
     }
 
