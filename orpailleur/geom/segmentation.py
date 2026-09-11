@@ -91,7 +91,10 @@ def _assemble(members: list[int], net, chain_id: int) -> Chain:
     offsets: list[float] = []
     running = 0.0
     for idx in members:
-        edge_coords = list(net.edges[idx].geometry.coords)
+        # Les deux premieres valeurs seulement : un Z residuel melange a des
+        # points 2D rendrait la ligne inconstructible, et ferait echouer une
+        # analyse entiere pour un troncon.
+        edge_coords = [(c[0], c[1]) for c in net.edges[idx].geometry.coords]
         offsets.append(running)
         running += net.edges[idx].geometry.length
         if coords and coords[-1] == edge_coords[0]:

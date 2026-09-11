@@ -21,10 +21,29 @@ def transformer(src: str, dst: str) -> Transformer:
     return _TRANSFORMERS[key]
 
 
-def reproject(geom, src: str, dst: str):
-    if src == dst:
+def force_2d(geom):
+    """Supprime la composante Z d'une geometrie.
+
+    La BD TOPO livre des troncons avec altitude, tandis que le nodage et le
+    decoupage, qui reconstruisent des points, produisent du 2D. Un brin
+    enchainant un troncon retaille et un troncon intact melange alors des
+    coordonnees a deux et a trois valeurs, et shapely refuse de construire la
+    ligne -- "inhomogeneous shape", au terme d'un traitement de plusieurs
+    minutes.
+
+    Le Z ne sert a rien ici : l'altitude vient du service altimetrique, jamais
+    de la geometrie. On le retire des l'entree plutot que de le propager.
+    """
+    if geom is None or geom.is_empty or not geom.has_z:
         return geom
-    return shapely_transform(transformer(src, dst).transform, geom)
+    return shapely_transform(lambda x, y, z=None: (x, y), geom)
+
+
+def reproject(geom, src: str, dst: str):
+    """Reprojette, et ramene systematiquement la geometrie en deux dimensions."""
+    if src == dst:
+        return force_2d(geom)
+    return force_2d(shapely_transform(transformer(src, dst).transform, geom))
 
 
 def bbox_to(bbox: Sequence[float], src: str, dst: str) -> tuple[float, float, float, float]:

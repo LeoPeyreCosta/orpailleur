@@ -213,6 +213,18 @@ identifiants WMTS, vocabulaire des nomenclatures, API REST — et sous quelle
 combinaison de version, d'ordre d'axes et de format ils répondent. Ce que la
 documentation annonce s'est révélé faux trois fois sur trois dans ce projet.
 
+### Tests
+
+```bash
+.venv/bin/python tests/test_regressions.py    # pannes déjà constatées
+.venv/bin/python tests/demo_synthetique.py    # chaîne complète hors ligne
+```
+
+`test_regressions.py` rejoue les défaillances survenues sur données réelles.
+Le banc synthétique ne les avait pas vues, parce qu'il fabriquait des données
+trop propres — géométries en deux dimensions, natures toutes identiques,
+largeurs constantes. C'est exactement ce que ces cas couvrent.
+
 Sans réseau, un jeu de démonstration synthétique permet de découvrir la carte :
 
 ```bash
