@@ -1,5 +1,22 @@
 # Zones de contrôle
 
+## Tout lancer d'un coup
+
+**Double-cliquez `Controler.command`**, ou dans un terminal :
+
+```bash
+./orp controler                 # ~10 min par zone, tronçons de 300 m
+./orp controler --rapide        # ~3x plus rapide, encaissement neutralisé
+./orp controler --zone eure     # une seule zone
+```
+
+Produit `controle.txt` — un rapport unique contenant les quatre analyses, leur
+validation, un tableau comparatif et un verdict. C'est ce fichier à renvoyer.
+Les GeoJSON de chaque zone atterrissent dans `front/data/controle/` et
+s'ouvrent depuis la carte.
+
+---
+
 Quatre emprises pour confronter le modèle à ce qui est connu. Elles ne testent
 pas la même chose, et la dernière est la plus importante.
 
@@ -9,10 +26,10 @@ mesure que sa capacité à dire oui.
 
 ---
 
-## 1. Le Salat, autour de Saint-Girons (Ariège) — 267 km²
+## 1. Le Salat, autour de Saint-Girons (Ariège) — 111 km²
 
 ```bash
-./orp analyser --bbox 1.05,42.92,1.25,43.06 \
+./orp analyser --bbox 1.09,42.95,1.22,43.04 \
     --sortie front/data/salat.geojson --rapport front/data/salat.txt
 ```
 
@@ -42,10 +59,10 @@ concentrant sur ses marges périgourdines.
 les sources primaires sont nombreuses et proches. Le classement se joue donc
 sur le seul facteur de piégeage : c'est la zone qui teste la géomorphologie.
 
-## 3. Le Gardon d'Anduze (Gard) — 147 km²
+## 3. Le Gardon d'Anduze (Gard) — 88 km²
 
 ```bash
-./orp analyser --bbox 3.92,44.02,4.08,44.12 \
+./orp analyser --bbox 3.95,44.03,4.07,44.11 \
     --sortie front/data/gardon.geojson --rapport front/data/gardon.txt
 ```
 

@@ -70,6 +70,21 @@ def build_parser() -> argparse.ArgumentParser:
     diag.add_argument("--sans-analyse", action="store_true",
                       help="se limiter a la joignabilite des services")
 
+    ctrl = sub.add_parser("controler",
+                          help="analyse les zones de reference et compare les resultats")
+    ctrl.add_argument("--sortie", default="controle.txt", help="rapport comparatif produit")
+    ctrl.add_argument("--dossier", default="front/data/controle",
+                      help="dossier ou deposer les GeoJSON de chaque zone")
+    ctrl.add_argument("--finesse", type=float, default=300.0,
+                      help="longueur des troncons en metres (defaut 300 : "
+                           "compromis entre duree et detail sur quatre zones)")
+    ctrl.add_argument("--rapide", action="store_true",
+                      help="troncons de 500 m et pas de sections en travers : "
+                           "environ trois fois plus rapide, encaissement neutralise")
+    ctrl.add_argument("--zone", action="append", metavar="CLE",
+                      help="ne traiter que cette zone (salat, saint-yrieix, gardon, eure) ; "
+                           "repetable")
+
     valid = sub.add_parser("valider",
                            help="confronte le modele aux anciens travaux alluvionnaires connus")
     valid.add_argument("--entree", required=True, help="GeoJSON produit par 'analyser'")
@@ -105,7 +120,38 @@ def main(argv: list[str] | None = None) -> int:
         return _sonder(args)
     if args.command == "valider":
         return _valider(args)
+    if args.command == "controler":
+        return _controler(cfg, args)
     return _analyse(cfg, args)
+
+
+def _controler(cfg: Config, args) -> int:
+    from . import controle
+
+    zones = controle.ZONES
+    if args.zone:
+        demandees = {z.lower() for z in args.zone}
+        zones = [z for z in controle.ZONES if z["cle"] in demandees]
+        if not zones:
+            connues = ", ".join(z["cle"] for z in controle.ZONES)
+            print(f"Zone inconnue. Zones disponibles : {connues}", file=sys.stderr)
+            return 2
+
+    finesse = 500.0 if args.rapide else args.finesse
+    cfg._data.setdefault("segmentation", {})["segment_length_m"] = finesse
+    if args.rapide:
+        cfg._data["segmentation"]["sections_en_travers"] = False
+
+    surface = len(zones) * 100
+    print(f"Controle sur {len(zones)} zone(s), environ {surface} km2, "
+          f"troncons de {finesse:.0f} m.")
+    print("Comptez une dizaine de minutes par zone ; --rapide divise ce temps "
+          "par trois.\n")
+
+    chemin = controle.executer(cfg, args.sortie, args.dossier, zones)
+    print(f"\n{chemin.read_text(encoding='utf-8')}")
+    print(f"Rapport ecrit dans : {chemin.resolve()}")
+    return 0
 
 
 def _valider(args) -> int:

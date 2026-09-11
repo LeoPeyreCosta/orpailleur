@@ -215,9 +215,15 @@ documentation annonce s'est révélé faux trois fois sur trois dans ce projet.
 
 ### Zones de contrôle
 
+```bash
+./orp controler          # les quatre zones, puis un rapport comparatif
+```
+
 Quatre emprises documentées pour confronter le modèle à ce qui est connu —
-dont une **zone stérile**, sans laquelle on ne mesure que sa capacité à dire
-oui. Voir **[ZONES_TEST.md](ZONES_TEST.md)**.
+dont une **zone stérile** sur la craie du Bassin parisien, sans laquelle on ne
+mesure que sa capacité à dire oui. La commande produit `controle.txt` : les
+quatre analyses, leur validation, un tableau comparatif et un verdict. Voir
+**[ZONES_TEST.md](ZONES_TEST.md)**.
 
 ### Tests
 
