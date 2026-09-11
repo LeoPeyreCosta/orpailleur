@@ -117,9 +117,43 @@ def _hydrographie(rapport: Rapport, cfg, bbox) -> None:
             rapport.ligne(f"  attributs disponibles : {', '.join(sorted(props)[:18])}")
             apercu = {k: props[k] for k in list(props)[:6]}
             rapport.ligne(f"  exemple : {apercu}")
+            _natures_hydro(rapport, conf, bbox)
     except Exception as exc:
         rapport.resultat(False, type(exc).__name__, str(exc)[:220])
         _lister_couches(rapport, conf["url"], conf.get("version", "2.0.0"), "hydro")
+
+
+def _natures_hydro(rapport: Rapport, conf: dict, bbox) -> None:
+    """Natures et caractere fictif des troncons, avec leurs effectifs.
+
+    C'est le depouillement qui manquait : un filtre trop large peut effacer
+    une part entiere du reseau sans que rien ne l'annonce. Connaitre les
+    valeurs reellement presentes permet de verifier ce qu'on ecarte.
+    """
+    from .sources import wfs
+
+    try:
+        feats = wfs.fetch(conf["url"], conf["typename"], bbox,
+                          version=conf.get("version", "2.0.0"),
+                          page_size=1000, max_features=2000)
+    except Exception as exc:  # noqa: BLE001
+        rapport.ligne(f"  (depouillement des natures impossible : {type(exc).__name__})")
+        return
+
+    natures: dict[str, int] = {}
+    fictifs = 0
+    for feat in feats:
+        props = feat.get("properties") or {}
+        cle = str(props.get("nature") or "(vide)")
+        natures[cle] = natures.get(cle, 0) + 1
+        if str(props.get("fictif", "")).lower() in ("true", "oui", "1"):
+            fictifs += 1
+
+    rapport.ligne(f"  natures rencontrees sur {len(feats)} troncons :")
+    for nature, nombre in sorted(natures.items(), key=lambda t: -t[1]):
+        rapport.ligne(f"     {nombre:>5}  {nature}")
+    rapport.ligne(f"  troncons fictifs : {fictifs} "
+                  "(conserves : ils assurent la continuite du reseau)")
 
 
 def _altimetrie(rapport: Rapport, cfg, bbox) -> None:

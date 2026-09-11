@@ -37,7 +37,29 @@ function appliquerFond(select, cible) {
   ETAT[cible].addTo(carte);
   if (cible === 'fondPrincipal') ETAT[cible].bringToBack();
   if (ETAT.couche) ETAT.couche.bringToFront();
+  surveillerFond(ETAT[cible], def);
   return def;
+}
+
+/** Signale un fond qui ne rend aucune tuile, au lieu de le laisser blanc. */
+function surveillerFond(couche, def) {
+  const zone = document.getElementById('etat-fond');
+  if (!zone) return;
+  zone.hidden = true;
+  setTimeout(() => {
+    if (!couche._bilan || !carte.hasLayer(couche)) return;
+    const { reussites, echec } = couche._bilan;
+    // Une couche a couverture partielle refuse des tuiles tout en en servant
+    // d'autres : on n'alerte que si aucune tuile n'a abouti.
+    if (reussites > 0 || echec === 0) return;
+    const zoom = carte.getZoom();
+    const horsPlage = (def.minZoom && zoom < def.minZoom) || (def.maxZoom && zoom > def.maxZoom);
+    zone.hidden = false;
+    zone.innerHTML = horsPlage
+      ? `<b>${def.nom}</b> n'est pas publié à ce niveau de zoom (de ${def.minZoom ?? 0} à ${def.maxZoom ?? 19}).`
+      : `<b>${def.nom}</b> ne renvoie aucune tuile (${echec} refusées) : couverture partielle
+         sur cette zone, ou paramètres de la couche à vérifier avec <code>./orp sonder</code>.`;
+  }, 3500);
 }
 
 function remplirSelecteursFonds() {
@@ -123,11 +145,16 @@ function couleurScore(score) {
   return `rgb(${RAMPE[RAMPE.length - 1][1].join(',')})`;
 }
 
-function styleTroncon(score) {
+function styleTroncon(score, largeur) {
+  // L'epaisseur traduit la taille du cours d'eau, la couleur le score. Les
+  // faire porter toutes deux par le score rendait un fleuve mal note
+  // indiscernable d'un fosse : on ne voyait plus le reseau, seulement le
+  // classement, et un grand cours d'eau paraissait absent de la carte.
+  const taille = Math.min(3, Math.log10(Math.max(largeur || 2, 1) + 1) * 2);
   return {
     color: couleurScore(score),
-    weight: 2 + score * 6,
-    opacity: 0.35 + score * 0.6,
+    weight: 1.4 + taille + score * 4,
+    opacity: 0.45 + score * 0.5,
     lineCap: 'round',
   };
 }
@@ -189,7 +216,9 @@ function rafraichirCarte() {
   ETAT.couche.eachLayer((couche) => {
     const score = couche.feature.properties._score;
     const visible = score >= ETAT.seuil;
-    couche.setStyle(visible ? styleTroncon(score) : { opacity: 0, weight: 0 });
+    couche.setStyle(visible
+      ? styleTroncon(score, couche.feature.properties.largeur_estimee_m)
+      : { opacity: 0, weight: 0 });
     if (visible) visibles += 1;
   });
   document.getElementById('compte-affiche').textContent =
@@ -539,11 +568,12 @@ async function chargerJeu(nom) {
 
   if (ETAT.couche) carte.removeLayer(ETAT.couche);
   ETAT.couche = L.geoJSON(donnees, {
-    style: (f) => styleTroncon(f.properties.score),
+    style: (f) => styleTroncon(f.properties.score, f.properties.largeur_estimee_m),
     onEachFeature: (f, couche) => {
       couche.bindPopup(() => contenuPopup(f.properties), { maxWidth: 340 });
       couche.on('mouseover', () => couche.setStyle({ weight: 10, opacity: 1 }));
-      couche.on('mouseout', () => couche.setStyle(styleTroncon(f.properties._score)));
+      couche.on('mouseout', () => couche.setStyle(
+        styleTroncon(f.properties._score, f.properties.largeur_estimee_m)));
     },
   }).addTo(carte);
 

@@ -408,3 +408,23 @@ body.mode-selection .leaflet-grab { cursor: crosshair; }
 .gite-icone--or { background: var(--accent); }
 .gite-icone--autre { background: #6d7d92; }
 .gite-icone--mine { border-radius: 2px; }
+
+
+/* Avertissement de fond de carte defaillant */
+#etat-fond {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 480px;
+  padding: 9px 14px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #f0c9a0;
+  background: rgba(40, 28, 18, 0.95);
+  border: 1px solid #e2822f;
+  border-radius: var(--rayon);
+  z-index: 1000;
+}
+#etat-fond b { color: var(--accent); }
+#etat-fond code { color: var(--accent); font-size: 11px; }

@@ -169,18 +169,50 @@ def _capacites_wmts(lignes, url):
         lignes.append(f"    [--] GetCapabilities WMTS : {type(exc).__name__}")
         return
 
-    noms = sorted({m.group(1).strip() for m in
-                   re.finditer(r"<(?:\w+:)?Identifier>([^<]+)</(?:\w+:)?Identifier>", r.text)})
-    lignes.append(f"    {len(noms)} identifiant(s) publie(s)")
-    lignes.append("    -- fonds utilises par la carte --")
+    # Decoupage en blocs <Layer> : un identifiant valide ne suffit pas, encore
+    # faut-il demander le bon style, le bon format et la bonne matrice de
+    # tuiles. Une seule de ces trois valeurs fausse rend la couche invisible,
+    # sans message d'erreur -- exactement le defaut constate sur la carte.
+    blocs = re.findall(r"<Layer>(.*?)</Layer>", r.text, re.S)
+    couches = {}
+    for bloc in blocs:
+        ident = re.search(r"<(?:\w+:)?Identifier>([^<]+)</(?:\w+:)?Identifier>", bloc)
+        if not ident:
+            continue
+        nom = ident.group(1).strip()
+        styles = re.findall(r"<Style[^>]*>.*?<(?:\w+:)?Identifier>([^<]+)</", bloc, re.S)
+        formats = re.findall(r"<Format>([^<]+)</Format>", bloc)
+        matrices = re.findall(r"<TileMatrixSet>([^<]+)</TileMatrixSet>", bloc)
+        niveaux = re.findall(r"<TileMatrix>([^<]+)</TileMatrix>", bloc)
+        couches[nom] = {
+            "styles": styles, "formats": formats, "matrices": matrices,
+            "zooms": (niveaux[0], niveaux[-1]) if niveaux else None,
+        }
+
+    noms = sorted(couches)
+    lignes.append(f"    {len(noms)} couche(s) decrite(s)")
+    lignes.append("    -- fonds utilises par la carte, avec leurs parametres reels --")
     for attendu in attendus:
-        marque = "OK" if attendu in noms else "ABSENT"
-        lignes.append(f"       [{marque}] {attendu}")
-    anciens = [n for n in noms if re.search(r"1950|ETATMAJOR|CASSINI|HISTO|ANCIEN", n, re.I)]
+        detail = couches.get(attendu)
+        if not detail:
+            lignes.append(f"       [ABSENT] {attendu}")
+            continue
+        lignes.append(f"       [OK] {attendu}")
+        lignes.append(f"            style   : {', '.join(detail['styles']) or '(aucun)'}")
+        lignes.append(f"            format  : {', '.join(detail['formats']) or '(aucun)'}")
+        lignes.append(f"            matrice : {', '.join(detail['matrices']) or '(aucune)'}")
+        if detail["zooms"]:
+            lignes.append(f"            zooms   : {detail['zooms'][0]} a {detail['zooms'][1]}")
+    anciens = [n for n in noms if re.search(r"1950|ETATMAJOR|CASSINI|HISTO|ANCIEN|SCAN50", n, re.I)]
     if anciens:
-        lignes.append("    -- toutes les couches historiques disponibles --")
+        lignes.append("    -- couches historiques disponibles, avec leurs parametres --")
         for nom in anciens[:20]:
+            d = couches[nom]
             lignes.append(f"       {nom}")
+            lignes.append(f"            {', '.join(d['styles']) or '-'} | "
+                          f"{', '.join(d['formats']) or '-'} | "
+                          f"{', '.join(d['matrices']) or '-'}"
+                          + (f" | zooms {d['zooms'][0]}-{d['zooms'][1]}" if d["zooms"] else ""))
 
 
 def _section(lignes, titre):

@@ -7,8 +7,12 @@
  */
 const GEOPF_WMTS =
   'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0' +
-  '&LAYER={layer}&STYLE={style}&TILEMATRIXSET=PM&FORMAT={format}' +
+  '&LAYER={layer}&STYLE={style}&TILEMATRIXSET={matrice}&FORMAT={format}' +
   '&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
+
+// Image transparente d'un pixel, substituee par Leaflet aux tuiles refusees.
+const TUILE_VIDE =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 const ATTRIBUTION_IGN =
   '<a href="https://geoservices.ign.fr/">IGN — Géoplateforme</a>';
@@ -62,7 +66,9 @@ const FONDS = [
     id: 'cassini',
     nom: 'Carte de Cassini (XVIIIe)',
     layer: 'BNF-IGNF_GEOGRAPHICALGRIDSYSTEMS.CASSINI',
-    style: 'normal', format: 'image/jpeg', maxZoom: 15,
+    // Style, matrice et plage de zoom restent a confirmer par « sonder » :
+    // une couche diffusee par un partenaire n'emploie pas forcement 'normal'.
+    style: 'normal', format: 'image/jpeg', matrice: 'PM', minZoom: 6, maxZoom: 14,
   },
   {
     id: 'osm',
@@ -82,13 +88,31 @@ function creerFond(def) {
   }
   const url = GEOPF_WMTS
     .replace('{layer}', def.layer)
-    .replace('{style}', def.style)
+    .replace('{style}', def.style || 'normal')
+    .replace('{matrice}', def.matrice || 'PM')
     .replace('{format}', def.format);
-  return L.tileLayer(url, {
+
+  const couche = L.tileLayer(url, {
+    minZoom: def.minZoom || 0,
     maxZoom: def.maxZoom || 19,
     attribution: ATTRIBUTION_IGN,
     // Les couches historiques ne couvrent pas tout le territoire : on evite
     // les tuiles grises en laissant le fond transparent.
-    errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+    errorTileUrl: TUILE_VIDE,
   });
+
+  // Un fond qui echoue reste blanc, sans le moindre message : c'est ainsi
+  // qu'un identifiant errone est passe inapercu. On compte donc les tuiles.
+  //
+  // Une tuile refusee emet "tileerror", puis "tileload" quand Leaflet charge
+  // l'image de remplacement : compter les chargements donnait autant de
+  // succes que d'echecs, et le detecteur ne detectait jamais rien. On ne
+  // retient donc comme reussite qu'une tuile dont la source n'est pas cette
+  // image de remplacement.
+  couche._bilan = { reussites: 0, echec: 0 };
+  couche.on('tileload', (e) => {
+    if (e.tile && e.tile.src !== TUILE_VIDE) couche._bilan.reussites += 1;
+  });
+  couche.on('tileerror', () => { couche._bilan.echec += 1; });
+  return couche;
 }

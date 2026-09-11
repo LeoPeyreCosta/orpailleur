@@ -23,6 +23,18 @@ log = logging.getLogger(__name__)
 # un troncon souterrain ne se prospecte pas.
 _UNDERGROUND = {"-1", "-2", "-3"}
 
+# Natures ecartees, comparees a l'identique et non par sous-chaine.
+#
+# Le filtre precedent cherchait "canal" dans la nature, ce qui supprimait aussi
+# les "Ecoulement canalise" -- des rivieres bien reelles dont les berges ont ete
+# amenagees. Un fleuve traverse des villes et des biefs recalibres, un ruisseau
+# de tete de bassin non : le filtre effacait donc en priorite les grands cours
+# d'eau, ceux-la memes qu'on cherchait a evaluer.
+_NATURES_EXCLUES = {
+    "canal", "aqueduc", "conduite forcee", "conduite forcée",
+    "conduit force", "conduit forcé", "buse",
+}
+
 
 def fetch_network(cfg, bbox_wgs84: tuple[float, float, float, float]) -> list[dict[str, Any]]:
     """Retourne les troncons hydrographiques bruts en WGS84."""
@@ -38,6 +50,7 @@ def fetch_network(cfg, bbox_wgs84: tuple[float, float, float, float]) -> list[di
 
 
 def _fetch_bdtopo(conf: dict, bbox: tuple[float, float, float, float]) -> list[dict[str, Any]]:
+    conf["_rejets"] = {}
     raw = wfs.fetch(
         url=conf["url"],
         typename=conf["typename"],
@@ -47,24 +60,42 @@ def _fetch_bdtopo(conf: dict, bbox: tuple[float, float, float, float]) -> list[d
         page_size=int(conf.get("page_size", 1000)),
         max_features=int(conf.get("max_features", 20000)),
     )
-    return [f for f in (_normalise_bdtopo(x, conf) for x in raw) if f]
+    gardes = [f for f in (_normalise_bdtopo(x, conf) for x in raw) if f]
+
+    rejets = conf.get("_rejets", {})
+    ecartes = {m: n for m, n in rejets.items() if "conserve" not in m}
+    if ecartes:
+        detail = ", ".join(f"{n} {m}" for m, n in sorted(ecartes.items(), key=lambda t: -t[1]))
+        log.info("BD TOPO : %d troncons retenus, %d ecartes (%s).",
+                 len(gardes), sum(ecartes.values()), detail)
+    else:
+        log.info("BD TOPO : %d troncons retenus, aucun ecarte.", len(gardes))
+    if rejets.get("fictif (conserve)"):
+        log.info("BD TOPO : %d troncons fictifs conserves pour la continuite du reseau.",
+                 rejets["fictif (conserve)"])
+    return gardes
 
 
 def _normalise_bdtopo(feat: dict[str, Any], conf: dict) -> dict[str, Any] | None:
     props = feat.get("properties") or {}
 
-    if conf.get("exclude_fictif", True) and str(props.get("fictif", "")).lower() in ("true", "oui", "1"):
-        return None
+    fictif = str(props.get("fictif", "")).lower() in ("true", "oui", "1")
+
     if str(props.get("position_par_rapport_au_sol", "0")) in _UNDERGROUND:
+        _compter(conf, "souterrain")
         return None
-    if conf.get("keep_only_natural", True):
-        nature = str(props.get("nature", "") or "").lower()
-        if any(bad in nature for bad in ("canal", "aqueduc", "conduit", "buse")):
-            return None
+
+    nature = str(props.get("nature", "") or "").strip().lower()
+    if conf.get("keep_only_natural", True) and nature in _NATURES_EXCLUES:
+        _compter(conf, f"nature ecartee : {nature}")
+        return None
 
     geom = feat.get("geometry")
     if not geom:
+        _compter(conf, "sans geometrie")
         return None
+    if fictif:
+        _compter(conf, "fictif (conserve)")
 
     return {
         "geometry": geom,
@@ -75,8 +106,21 @@ def _normalise_bdtopo(feat: dict[str, Any], conf: dict) -> dict[str, Any] | None
             "largeur_m": _parse_width(props),
             "regime": props.get("persistance") or props.get("regime"),
             "strahler": _parse_int(props.get("strahler") or props.get("numero_d_ordre")),
+            "nature": props.get("nature"),
+            # Les troncons fictifs assurent la continuite du reseau a travers
+            # les plans d'eau. Les supprimer coupait le graphe : en aval d'une
+            # retenue, le cumul amont repartait de zero, faussant du meme coup
+            # la dilution et la detection des confluences. Ils sont conserves
+            # et signales, a charge des criteres d'en tenir compte.
+            "fictif": fictif,
         },
     }
+
+
+def _compter(conf: dict, motif: str) -> None:
+    """Tient le compte des rejets, pour que le tri cesse d'etre silencieux."""
+    conf.setdefault("_rejets", {})
+    conf["_rejets"][motif] = conf["_rejets"].get(motif, 0) + 1
 
 
 def _parse_width(props: dict) -> float | None:
