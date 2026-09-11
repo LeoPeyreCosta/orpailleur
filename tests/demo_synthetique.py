@@ -196,9 +196,18 @@ def synthetic_occurrences(cfg, bbox, projected_crs):
         [Point(X0 + 700, Y0 - 1200), Point(X0 - 900, Y0 - 5200),
          Point(travail.x + 25, travail.y)],
         ["mine_or", "gite_autre", "mine_or"],
-        ["NOM=Mine du Chalard | SUBSTANCE=Au | TYPE=Filon",
-         "NOM=Indice des Combes | SUBSTANCE=Pb, Zn",
-         "NOM=Sagnes aval | SUBSTANCE=Au | TYPE=Placer alluvionnaire"],
+        ["nom_gite=Mine du Chalard | c_substance=Au",
+         "nom_gite=Indice des Combes | c_substance=Pb, Zn",
+         "nom_gite=Sagnes aval | c_substance=Au"],
+        [
+            {"nom_gite": "Mine du Chalard", "c_substance": "Au", "c_type": "3",
+             "c_morpho": "20", "c_statut": "2", "taille": "2", "production": "8",
+             "unite": "t", "id_site": "87A0012"},
+            {"nom_gite": "Indice des Combes", "c_substance": "Pb, Zn",
+             "c_type": "4", "c_morpho": "1", "c_statut": "3", "id_site": "87A0044"},
+            {"nom_gite": "Sagnes aval", "c_substance": "Au", "c_type": "6",
+             "c_morpho": "22", "c_statut": "2", "id_site": "87A0091"},
+        ],
     )
 
 

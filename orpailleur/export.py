@@ -82,18 +82,33 @@ def write_occurrences(path: str | Path, occurrences, projected_crs: str,
     if not len(occurrences):
         return None
 
+    from . import substances
+
     features = []
-    for geom, klass, etiquette in zip(occurrences.geometries, occurrences.classes,
-                                      occurrences.etiquettes):
+    for geom, klass, etiquette, champs in zip(
+            occurrences.geometries, occurrences.classes,
+            occurrences.etiquettes, occurrences.champs):
         # Les emprises sont parfois minuscules a l'echelle de la carte : on
         # positionne un point representatif, toujours a l'interieur de l'objet.
         point = geom if geom.geom_type == "Point" else geom.representative_point()
+        brut = champs.get("c_substance") or champs.get("substance")
+        lu = substances.lire(brut)
         features.append(feature(reproject(point, projected_crs, geographic_crs), {
             "classe": klass,
             "aurifere": klass.endswith("_or"),
             "genre": "mine" if klass.startswith("mine") else "gite",
             "detail": etiquette,
-            "nom": _nom_depuis(etiquette),
+            "nom": champs.get("nom_gite") or champs.get("nom_site") or _nom_depuis(etiquette),
+            "substance_brute": brut,
+            "substance_principale": lu["principale"] if lu else None,
+            "substances_accessoires": lu["accessoires"] if lu else [],
+            "or_principal": bool(lu and lu["or_principal"]),
+            # Tout le reste, tel que publie : plusieurs champs sont des codes
+            # dont les tables ne sont pas diffusees, mais les afficher permet au
+            # moins le recoupement avec SIG Mines France.
+            "champs": {k: v for k, v in champs.items()
+                       if v not in (None, "", "0") and not k.startswith("x_l2")
+                       and not k.startswith("y_l2")},
         }))
 
     out = write_geojson(path, features, metadata={

@@ -224,6 +224,16 @@ input[type=range]::-moz-range-thumb {
 
 .popup__faits small { opacity: 0.6; font-size: 9.5px; }
 
+.popup__note {
+  margin: 8px 0 0;
+  padding-top: 7px;
+  border-top: 1px solid var(--bord);
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--texte-doux);
+  opacity: 0.85;
+}
+
 .popup__criteres { width: 100%; border-collapse: collapse; font-size: 11.5px; }
 .popup__criteres td { padding: 2px 0; color: var(--texte-doux); }
 .popup__criteres td.barre { width: 90px; padding: 0 8px; }
@@ -398,16 +408,10 @@ input[type=range]::-moz-range-thumb {
 body.mode-selection #carte { cursor: crosshair; }
 body.mode-selection .leaflet-grab { cursor: crosshair; }
 
-/* Gites sur la carte */
-.gite-icone {
-  width: 11px; height: 11px;
-  border: 1.5px solid #12161d;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
-}
-.gite-icone--or { background: var(--accent); }
-.gite-icone--autre { background: #6d7d92; }
-.gite-icone--mine { border-radius: 2px; }
+/* Gites sur la carte : le dessin est porte par le SVG, pas par le CSS. */
+.gite-marqueur { background: none; border: none; }
+.gite-marqueur svg { display: block; }
+.gite-marqueur:hover svg { transform: scale(1.15); transition: transform 0.12s; }
 
 
 /* Avertissement de fond de carte defaillant */

@@ -1,0 +1,108 @@
+# Zones de contrôle
+
+Quatre emprises pour confronter le modèle à ce qui est connu. Elles ne testent
+pas la même chose, et la dernière est la plus importante.
+
+Un modèle qui note bien là où il y a de l'or n'est pas encore validé : encore
+faut-il qu'il **rejette** là où il n'y en a pas. Sans zone stérile, on ne
+mesure que sa capacité à dire oui.
+
+---
+
+## 1. Le Salat, autour de Saint-Girons (Ariège) — 267 km²
+
+```bash
+./orp analyser --bbox 1.05,42.92,1.25,43.06 \
+    --sortie front/data/salat.geojson --rapport front/data/salat.txt
+```
+
+**Ce qui est connu.** Le Salat et l'Ariège sont les deux principales rivières
+aurifères du département. L'orpaillage y est attesté depuis l'Antiquité
+gallo-romaine et resta actif jusqu'au XVIIᵉ siècle ; Diodore de Sicile
+mentionne déjà l'extraction d'or par les Tectosages en Gaule méridionale. Le
+tronçon de Saint-Girons à la confluence avec la Garonne est le mieux documenté.
+
+**Ce que le modèle doit produire.** Des scores élevés sur le Salat lui-même,
+pas seulement sur ses affluents — c'est ici que se vérifie la correction du
+biais d'échelle. La commande `valider` doit y trouver des témoins.
+
+## 2. Saint-Yrieix-la-Perche (Haute-Vienne) — 94 km²
+
+```bash
+./orp analyser --bbox 1.14,45.44,1.27,45.52 \
+    --sortie front/data/saint-yrieix.geojson --rapport front/data/saint-yrieix.txt
+```
+
+**Ce qui est connu.** District aurifère majeur du Limousin : Lauriéras, Le
+Bourneix, Cheni, Le Chalard. Ce sont des gisements **filoniens**, pas des
+placers — la région porte surtout des gisements primaires, les placers se
+concentrant sur ses marges périgourdines.
+
+**Ce que le modèle doit produire.** Une disponibilité élevée partout, puisque
+les sources primaires sont nombreuses et proches. Le classement se joue donc
+sur le seul facteur de piégeage : c'est la zone qui teste la géomorphologie.
+
+## 3. Le Gardon d'Anduze (Gard) — 147 km²
+
+```bash
+./orp analyser --bbox 3.92,44.02,4.08,44.12 \
+    --sortie front/data/gardon.geojson --rapport front/data/gardon.txt
+```
+
+**Ce qui est connu.** Rivière cévenole d'orpaillage de loisir, drainant le
+socle des Cévennes. Régime méditerranéen à crues violentes — or la littérature
+montre que l'or ne transite que lorsqu'une crue disloque le pavage du lit.
+
+**Ce que le modèle doit produire.** Un contraste marqué entre les gorges
+amont, qui évacuent, et les élargissements aval, qui déposent. C'est la zone
+qui teste le critère d'encaissement.
+
+## 4. L'Eure autour de Chartres (Beauce) — 100 km² — **zone stérile**
+
+```bash
+./orp analyser --bbox 1.42,48.40,1.55,48.49 \
+    --sortie front/data/eure.geojson --rapport front/data/eure.txt
+```
+
+**Ce qui est connu.** Bassin parisien, craie et calcaires. Aucun socle, aucun
+filon possible, aucun gîte recensé. **Il n'y a pas d'or ici, et il ne peut pas
+y en avoir.**
+
+**Ce que le modèle doit produire.** Des scores effondrés — le facteur de
+disponibilité doit tomber au plancher de 0,12, quelle que soit la beauté des
+méandres de l'Eure, qui n'en manque pas.
+
+**C'est le test décisif.** Si cette zone produit des cibles au-dessus du seuil,
+le modèle est un détecteur de jolies rivières, pas de rivières aurifères.
+
+---
+
+## Lecture des résultats
+
+Pour chaque zone, trois choses à regarder.
+
+**La répartition par classe de largeur**, affichée en fin d'analyse : si une
+classe s'effondre, c'est la calibration qu'il faut interroger, pas la rivière.
+
+**Le rapport texte**, qui nomme pour chaque cible l'indice amont et sa
+distance. Une cible dont l'indice est « ancienne mine aurifère à 3 km » vaut
+mieux qu'une cible portée par la seule géométrie.
+
+**La validation** :
+
+```bash
+./orp valider --entree front/data/salat.geojson
+```
+
+Elle confronte le facteur de piégeage aux anciens travaux alluvionnaires
+connus, en les écartant du calcul pour que l'évaluation ne soit pas circulaire.
+En dessous d'une dizaine de témoins, elle le dit : rien n'est statistiquement
+fondé.
+
+## Comparaison entre zones
+
+Le score est **absolu**, pas relatif à l'emprise : les quatre analyses sont
+donc directement comparables. Le score moyen de l'Eure doit être inférieur
+d'un ordre de grandeur à celui du Salat. Si ce n'est pas le cas, le rapport à
+regarder est celui des deux facteurs — piégeage contre disponibilité — que la
+fiche de chaque tronçon affiche séparément.

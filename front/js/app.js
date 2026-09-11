@@ -337,11 +337,43 @@ function construireCurseurs() {
 
 /* ---------------------------------------------------------------- gites -- */
 
+/* Symbologie minière conventionnelle : marteaux croisés pour une exploitation,
+ * losange pour un indice. La forme porte la nature de l'objet, la couleur la
+ * substance. Un liseré clair entoure chaque symbole, sans quoi il disparaît
+ * sur une orthophoto sombre comme sur une carte ancienne pâle.
+ *
+ * La version précédente posait une classe CSS sur un <span>, élément inline
+ * auquel width et height ne s'appliquent pas : seule la bordure s'affichait,
+ * d'où les petites ellipses sombres. */
+const OR = '#e8b849';
+const AUTRE = '#8493a8';
+
 function iconeGite(props) {
-  const classes = ['gite-icone',
-    props.aurifere ? 'gite-icone--or' : 'gite-icone--autre',
-    props.genre === 'mine' ? 'gite-icone--mine' : ''].join(' ');
-  return L.divIcon({ className: '', html: `<span class="${classes}"></span>`, iconSize: [11, 11] });
+  const aurifere = props.aurifere;
+  const fond = aurifere ? OR : AUTRE;
+  const taille = aurifere ? 26 : 21;          // l'or mérite d'être vu en premier
+  const trait = '#10141b';
+
+  const corps = props.genre === 'mine'
+    ? `<circle cx="12" cy="12" r="9.5" fill="${fond}" stroke="${trait}" stroke-width="1.6"/>
+       <g stroke="${trait}" stroke-linecap="round" fill="none">
+         <path d="M15.8 16.8 L9.2 9.6" stroke-width="1.9"/>
+         <path d="M8.2 16.8 L14.8 9.6" stroke-width="1.9"/>
+         <path d="M7.2 10.6 L10.6 6.9" stroke-width="3"/>
+         <path d="M16.8 10.6 L13.4 6.9" stroke-width="3"/>
+       </g>`
+    : `<path d="M12 2.6 L21.4 12 L12 21.4 L2.6 12 Z"
+             fill="${fond}" stroke="${trait}" stroke-width="1.6"/>
+       ${aurifere ? `<circle cx="12" cy="12" r="3" fill="${trait}" opacity="0.55"/>` : ''}`;
+
+  return L.divIcon({
+    className: 'gite-marqueur',
+    iconSize: [taille, taille],
+    iconAnchor: [taille / 2, taille / 2],
+    popupAnchor: [0, -taille / 2],
+    html: `<svg viewBox="0 0 24 24" width="${taille}" height="${taille}"
+                style="filter:drop-shadow(0 0 1.5px rgba(255,255,255,.85))">${corps}</svg>`,
+  });
 }
 
 async function chargerGites(nom) {
@@ -359,18 +391,67 @@ async function chargerGites(nom) {
 
   ETAT.gites = L.layerGroup(donnees.features.map((f) => {
     const [lon, lat] = f.geometry.coordinates;
-    const p = f.properties;
-    const detail = (p.detail || '').split(' | ')
-      .map((m) => `<div>${m}</div>`).join('');
-    return L.marker([lat, lon], { icon: iconeGite(p), riseOnHover: true })
-      .bindPopup(`<div class="popup">
-          <h3>${p.nom}</h3>
-          <p class="popup__rive">${p.genre === 'mine' ? 'Ancienne mine' : 'Gîte recensé'}${p.aurifere ? ' — <b>aurifère</b>' : ''}</p>
-          <div class="popup__faits" style="grid-template-columns:1fr">${detail}</div>
-        </div>`);
+    return L.marker([lat, lon], { icon: iconeGite(f.properties), riseOnHover: true })
+      .bindPopup(ficheGite(f.properties), { maxWidth: 320 });
   }));
 
   if (document.getElementById('afficher-gites').checked) ETAT.gites.addTo(carte);
+}
+
+/* Noms des champs publiés par le BRGM. Plusieurs sont des codes numériques
+ * dont les tables de correspondance ne sont pas diffusées : on les nomme et on
+ * les affiche quand même, marqués comme tels, pour permettre le recoupement
+ * avec SIG Mines France plutôt que de les taire. */
+const CHAMPS_GITE = {
+  nom_gite: 'Nom', nom_site: 'Site',
+  c_substance: null, substance: null,          // déjà présentées en clair
+  c_type: 'Type de gîte', c_morpho: 'Morphologie', c_gito: 'Typologie gîtologique',
+  c_statut: 'Statut', c_exploit: "Mode d'exploitation",
+  c_group: 'Groupe', c_groupe: 'Groupe',
+  taille: 'Taille', ordre: 'Ordre',
+  production: 'Production', ressources: 'Ressources', potentiel: 'Potentiel',
+  id_site: 'Identifiant du site', id_exploitation: "Identifiant d'exploitation",
+  id_unique: 'Identifiant unique', identifiant: 'Identifiant', gid: null,
+};
+
+// Champs dont la valeur est un code non documenté.
+const CHAMPS_CODES = new Set(['c_type', 'c_morpho', 'c_gito', 'c_statut',
+                              'c_exploit', 'c_group', 'c_groupe', 'taille', 'ordre']);
+
+function ficheGite(p) {
+  const champs = p.champs || {};
+  const unite = champs.unite || '';
+
+  const quantites = ['production', 'ressources', 'potentiel']
+    .filter((c) => champs[c])
+    .map((c) => `<dt>${CHAMPS_GITE[c]}</dt><dd>${champs[c]} ${unite}</dd>`)
+    .join('');
+
+  const autres = Object.entries(champs)
+    .filter(([cle]) => CHAMPS_GITE[cle] && !['production', 'ressources', 'potentiel',
+                                             'nom_gite', 'nom_site'].includes(cle))
+    .map(([cle, valeur]) => `<dt>${CHAMPS_GITE[cle]}${CHAMPS_CODES.has(cle) ? ' <small>code</small>' : ''}</dt>
+                             <dd>${valeur}</dd>`)
+    .join('');
+
+  const accessoires = (p.substances_accessoires || []).length
+    ? `<p class="popup__rive">Accessoirement : ${p.substances_accessoires.join(', ')}</p>` : '';
+
+  return `<div class="popup">
+      <h3>${p.nom}</h3>
+      <p class="popup__facteurs">
+        <span>${p.genre === 'mine' ? 'Ancienne exploitation' : 'Indice recensé'}</span>
+        ${p.aurifere ? `<span class="popup__fois">·</span><span><b>${p.or_principal
+          ? 'or principal' : 'or accessoire'}</b></span>` : ''}
+      </p>
+      ${p.substance_principale
+        ? `<p class="popup__rive">Substance : <b>${p.substance_principale}</b></p>` : ''}
+      ${accessoires}
+      <dl class="popup__faits">${quantites}${autres}</dl>
+      ${Object.keys(champs).some((c) => CHAMPS_CODES.has(c))
+        ? `<p class="popup__note">Les champs marqués « code » sont diffusés en valeurs
+           numériques sans table de correspondance publiée.</p>` : ''}
+    </div>`;
 }
 
 /* --------------------------------------------- selection d'une emprise -- */

@@ -61,10 +61,15 @@ def est_aurifere(props: dict[str, Any]) -> bool:
 class OccurrenceLayer:
     """Index spatial des gites et mines, avec leur nature."""
 
-    def __init__(self, geometries: list, classes: list[str], etiquettes: list[str]):
+    def __init__(self, geometries: list, classes: list[str], etiquettes: list[str],
+                 champs: list[dict] | None = None):
         self.geometries = geometries
         self.classes = classes
         self.etiquettes = etiquettes
+        # Proprietes brutes conservees telles quelles : la fiche de la carte
+        # doit pouvoir les presenter une par une, et non une chaine deja mise
+        # en forme dont on ne peut plus rien extraire.
+        self.champs = champs if champs is not None else [{} for _ in geometries]
         self._tree = STRtree(geometries) if geometries else None
 
     def __len__(self) -> int:
@@ -158,7 +163,7 @@ def fetch(cfg, bbox_wgs84, projected_crs: str) -> OccurrenceLayer:
                 continue
             entree = (geom,
                       f"{genre}_or" if est_aurifere(props) else f"{genre}_autre",
-                      _etiquette(props))
+                      _etiquette(props), dict(props))
             identite = _identite(props)
             if identite is None:
                 anonymes.append(entree)
@@ -171,11 +176,8 @@ def fetch(cfg, bbox_wgs84, projected_crs: str) -> OccurrenceLayer:
                  typename, len(retenues) + len(anonymes))
 
     entrees = list(retenues.values()) + anonymes
-    geometries = [e[0] for e in entrees]
-    classes = [e[1] for e in entrees]
-    etiquettes = [e[2] for e in entrees]
-
-    couche = OccurrenceLayer(geometries, classes, etiquettes)
+    couche = OccurrenceLayer([e[0] for e in entrees], [e[1] for e in entrees],
+                             [e[2] for e in entrees], [e[3] for e in entrees])
     if champs_vus:
         log.info("Champs rencontres dans les couches d'occurrences : %s",
                  ", ".join(sorted(champs_vus)[:25]))

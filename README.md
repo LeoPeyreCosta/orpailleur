@@ -213,6 +213,12 @@ identifiants WMTS, vocabulaire des nomenclatures, API REST — et sous quelle
 combinaison de version, d'ordre d'axes et de format ils répondent. Ce que la
 documentation annonce s'est révélé faux trois fois sur trois dans ce projet.
 
+### Zones de contrôle
+
+Quatre emprises documentées pour confronter le modèle à ce qui est connu —
+dont une **zone stérile**, sans laquelle on ne mesure que sa capacité à dire
+oui. Voir **[ZONES_TEST.md](ZONES_TEST.md)**.
+
 ### Tests
 
 ```bash

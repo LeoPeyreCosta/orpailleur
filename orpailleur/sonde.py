@@ -589,6 +589,16 @@ def executer(chemin: str | Path) -> Path:
                                 "production", "ressource", "unite"))
 
     lignes.append("")
+    lignes.append("  Depouillement EXHAUSTIF, sans filtre de champ. La periode")
+    lignes.append("  d'exploitation est demandee et n'apparait dans aucun champ releve")
+    lignes.append("  jusqu'ici : ce passage sans filtre tranche la question, en montrant")
+    lignes.append("  tout ce que le service publie sur une mine, date ou non.")
+    lignes.append("")
+    _vocabulaire(lignes, "https://geoservices.brgm.fr/geologie",
+                 ["MINES_PT", "MINES_EMP"], BBOX_LARGE,
+                 ("1.0.0", "1.1.0"), CONNU_BRGM, champs_cibles=None)
+
+    lignes.append("")
     lignes.append("  Tentative de decodage par le WMS. Le WFS ne livre que des codes")
     lignes.append("  numeriques ; un serveur WMS applique ses propres modeles de mise en")
     lignes.append("  forme et renvoie parfois ces memes champs en clair.")
