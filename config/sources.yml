@@ -191,4 +191,12 @@ scoring:
   penalite_lit_stagnant: 0.15
 
   # Un troncon doit depasser ce score pour apparaitre dans l'export "cibles".
-  target_threshold: 0.55
+  #
+  # Cale sur le controle en zones connues. La valeur precedente, 0,55, etait
+  # inatteignable : le meilleur troncon des quatre zones, districts auriferes
+  # du Limousin et de l'Ariege compris, plafonnait a 0,38. Un seuil que rien
+  # n'atteint ne trie rien.
+  #
+  # La commande "controler" affiche la distribution des scores par decile :
+  # c'est sur elle qu'il faut regler ce seuil, pas au jugé.
+  target_threshold: 0.45

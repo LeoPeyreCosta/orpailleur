@@ -86,6 +86,26 @@ d'un travail alluvionnaire par ce champ, la validation se rabat sur la distance
 au lit. La sonde tente désormais un décodage par `GetFeatureInfo` du WMS, qui
 applique parfois ses propres modèles de mise en forme.
 
+### 1 ter. Le biais d'inventaire, mesuré
+
+Le contrôle sur zones connues a chiffré ce que la géochimie manquante coûte :
+
+| Zone | Occurrences | dont aurifères |
+|---|---|---|
+| Saint-Yrieix (district **filonien**) | 34 | **20** |
+| Le Salat (première rivière **alluvionnaire** de l'Ariège) | 14 | **1** |
+| Le Gardon d'Anduze (rivière d'orpaillage) | 24 | **0** |
+
+L'inventaire recense les **gisements**, c'est-à-dire ce qui a été exploité en
+roche. Les placers, exploités par des orpailleurs depuis l'Antiquité sans
+concession ni déclaration, n'y figurent pratiquement pas. Le critère de source
+amont est donc aveugle là où l'or est justement alluvionnaire.
+
+C'est la limite la plus sérieuse de l'outil, et elle explique pourquoi le
+district filonien de Saint-Yrieix ressort devant le Salat. Aucun réglage de
+poids ne la corrige : il y faudrait la géochimie des sédiments de ruisseau
+(§1), ou les anciens travaux détectés au LiDAR (§2).
+
 ### 2. IGN LiDAR HD — priorité haute
 
 MNT à **50 cm de résolution**, sous licence ouverte Etalab 2.0, distribué en

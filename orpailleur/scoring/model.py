@@ -54,19 +54,42 @@ PLANCHER_SANS_SOURCE = 0.12
 DISPONIBILITE_INCONNUE = 0.55
 
 
+# Exposant de la moyenne de puissance appliquee aux criteres de piegeage.
+#
+# Ces criteres sont SUBSTITUABLES, non cumulatifs : un meandre piege l'or, OU
+# une rupture de pente, OU une confluence, OU un resserrement de vallee. Ce
+# sont des voies alternatives vers le meme resultat physique. Les moyenner
+# revenait a exiger qu'un troncon soit bon sur les huit a la fois, ce qu'aucun
+# troncon reel n'est : le facteur de piegeage restait plat autour de 0,15 sur
+# quatre paysages pourtant radicalement differents, et aucune cible n'atteignait
+# jamais le seuil.
+#
+# La moyenne de puissance recompense l'excellence sur un mecanisme sans exiger
+# l'excellence sur tous. p=1 redonne la moyenne arithmetique, p tend vers le
+# maximum quand il croit. Valeur calee sur le controle en zones connues :
+# a p=3, un troncon fort sur deux mecanismes passe de 0,26 a 0,52, tandis qu'un
+# troncon quelconque reste a 0,09.
+EXPOSANT_PIEGEAGE = 3.0
+
+
 def _moyenne_ponderee(scores: dict[str, float], weights: dict[str, float],
-                      cles) -> float | None:
-    """Moyenne des sous-scores presents parmi `cles`, renormalisee.
+                      cles, exposant: float = 1.0) -> float | None:
+    """Moyenne ponderee des sous-scores presents parmi `cles`, renormalisee.
 
     Renormaliser evite qu'un critere non calculable ne penalise mecaniquement
-    tous les troncons.
+    tous les troncons. `exposant` > 1 donne du poids aux criteres les mieux
+    notes : voir EXPOSANT_PIEGEAGE.
     """
     utilisables = {k: weights.get(k, 0.0) for k in cles
                    if scores.get(k) is not None and weights.get(k, 0.0) > 0}
     total = sum(utilisables.values())
     if total <= 0:
         return None
-    return sum(scores[k] * w for k, w in utilisables.items()) / total
+    if exposant == 1.0:
+        return sum(scores[k] * w for k, w in utilisables.items()) / total
+    somme = sum((w / total) * (max(scores[k], 0.0) ** exposant)
+                for k, w in utilisables.items())
+    return somme ** (1.0 / exposant)
 
 
 def aggregate(scores: dict[str, float], weights: dict[str, float]) -> float:
@@ -76,10 +99,13 @@ def aggregate(scores: dict[str, float], weights: dict[str, float]) -> float:
     laisserait une belle geometrie compenser l'absence totale de source, et le
     modele recommanderait de prospecter un troncon qu'il sait sterile.
     """
-    piegeage = _moyenne_ponderee(scores, weights, PIEGEAGE)
+    piegeage = _moyenne_ponderee(scores, weights, PIEGEAGE, EXPOSANT_PIEGEAGE)
     if piegeage is None:
         return 0.0
 
+    # La disponibilite garde la moyenne arithmetique : ses deux criteres ne
+    # sont pas deux mecanismes alternatifs mais deux regards sur la meme
+    # question, dont l'un pese quatre fois l'autre.
     disponibilite = _moyenne_ponderee(scores, weights, DISPONIBILITE)
     if disponibilite is None:
         disponibilite = DISPONIBILITE_INCONNUE
@@ -95,7 +121,7 @@ def facteurs(scores: dict[str, float], weights: dict[str, float]) -> dict[str, f
     ou absence de source -- et la conduite a tenir n'est pas la meme.
     """
     return {
-        "piegeage": _round(_moyenne_ponderee(scores, weights, PIEGEAGE)),
+        "piegeage": _round(_moyenne_ponderee(scores, weights, PIEGEAGE, EXPOSANT_PIEGEAGE)),
         "disponibilite": _round(_moyenne_ponderee(scores, weights, DISPONIBILITE)),
     }
 

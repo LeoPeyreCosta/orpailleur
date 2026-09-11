@@ -41,7 +41,14 @@ score  =  piégeage  ×  ( 0,12 + 0,88 × disponibilité )
 - **Piégeage** — *s'en dépose-t-il ici ?* Tous les critères géomorphologiques,
   plus la nature du lit.
 
-Le produit traduit une dépendance réelle : le plus beau piège du monde ne
+Les critères de **piégeage** sont agrégés par une **moyenne de puissance**
+(exposant 3), non par une moyenne arithmétique. Ils sont *substituables* : un
+méandre piège l'or, **ou** une rupture de pente, **ou** une confluence, **ou**
+un resserrement de vallée — ce sont des voies alternatives vers le même
+résultat physique. Les moyenner revenait à exiger qu'un tronçon soit bon sur
+les huit à la fois, ce qu'aucun tronçon réel n'est.
+
+Le produit entre les deux facteurs traduit une dépendance réelle : le plus beau piège du monde ne
 retient rien si rien ne passe. Une somme autoriserait la compensation — dans la
 version additive, un tronçon sans aucune source amont marquait 0,66, au-dessus
 du seuil de cible : le modèle recommandait de prospecter un endroit qu'il
@@ -311,6 +318,14 @@ tests/          banc d'essai synthétique hors ligne
   un fleuve de 35 m à 0,2 %). La commande `analyser` affiche une répartition
   du score par classe de largeur : si une classe s'effondre, c'est la
   calibration qu'il faut interroger, pas la rivière.
+- **L'inventaire BRGM recense des gisements, pas des placers.** Le contrôle sur
+  zones connues l'a montré nettement : 1 gîte aurifère sur 14 sur le Salat,
+  première rivière aurifère de l'Ariège ; 0 sur 24 sur le Gardon d'Anduze,
+  rivière d'orpaillage. Le critère `upstream_source` est donc structurellement
+  affamé là où l'or est justement alluvionnaire, et le modèle favorise les
+  districts filoniens. C'est la limite la plus sérieuse de l'outil aujourd'hui,
+  et elle ne se corrige pas par un réglage de poids : il y faudrait une source
+  de données que le BRGM ne diffuse pas en WFS.
 - Le score est **absolu**, pas relatif à l'emprise : une zone médiocre ne
   produit pas de bonnes cibles par simple effet de classement.
 - La largeur du lit est **mesurée** sur le polygone de surface en eau de la

@@ -104,8 +104,15 @@ def _statistiques(segments) -> dict[str, Any]:
                else "5 a 15 m" if largeur < 15 else "plus de 15 m")
         classes.setdefault(cle, []).append(seg.metrics.get("score", 0.0))
 
+    # Deciles : c'est la distribution, et non une moyenne, qui dit ou placer
+    # le seuil de cible. Une moyenne basse peut cacher une poignee d'excellents
+    # troncons, qui sont precisement ce qu'on cherche.
+    deciles = [tries[min(len(tries) - 1, int(len(tries) * q))] for q in
+               (0.5, 0.75, 0.9, 0.95, 0.99)]
+
     return {
         "nb": len(notes),
+        "deciles": deciles,
         "moyenne": sum(notes) / len(notes),
         "mediane": tries[len(tries) // 2],
         "maximum": max(notes),
@@ -180,6 +187,8 @@ def _rendre_zone(lignes: list[str], fiche: dict[str, Any]) -> None:
         f"  facteurs  piegeage {s['piegeage']:.3f}"
         f"   disponibilite {'%.3f' % s['disponibilite'] if s['disponibilite'] is not None else 'inconnue'}",
         f"  {fiche['cibles']} cible(s) au-dessus de {fiche['seuil']}",
+        f"  distribution  median {s['deciles'][0]:.3f}   3e quartile {s['deciles'][1]:.3f}"
+        f"   9e decile {s['deciles'][2]:.3f}   95e {s['deciles'][3]:.3f}   99e {s['deciles'][4]:.3f}",
         f"  geologie : {fiche['n_formations']} formation(s), "
         f"{fiche['n_occurrences']} occurrence(s) dont {fiche['n_occurrences_or']} aurifere(s)",
         "",
@@ -232,6 +241,14 @@ def _synthese(lignes: list[str], fiches: list[dict[str, Any]]) -> None:
     lignes.append("")
     for fiche in fiches:
         lignes.append(f"  {fiche['zone']['cle']:<14}{fiche['zone']['nom']}")
+
+    lignes += ["", "  Distribution des scores, pour regler le seuil de cible :",
+               f"  {'zone':<14}{'median':>9}{'3e quart.':>11}{'9e dec.':>9}{'95e':>8}{'99e':>8}{'max':>8}"]
+    for fiche in reussies:
+        s, z = fiche["stats"], fiche["zone"]
+        d = s["deciles"]
+        lignes.append(f"  {z['cle']:<14}{d[0]:>9.3f}{d[1]:>11.3f}{d[2]:>9.3f}"
+                      f"{d[3]:>8.3f}{d[4]:>8.3f}{s['maximum']:>8.3f}")
 
     lignes += ["", "-" * LARGEUR, "VERDICT", "-" * LARGEUR]
 

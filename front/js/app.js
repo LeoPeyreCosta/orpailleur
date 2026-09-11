@@ -169,7 +169,14 @@ const PLANCHER_SANS_SOURCE = 0.12;
 const DISPONIBILITE_INCONNUE = 0.55;
 const PENALITE_LIT_STAGNANT = 0.15;
 
-function moyennePonderee(props, cles) {
+// Les critères de piégeage sont substituables : un méandre piège l'or, OU une
+// rupture de pente, OU une confluence. Les moyenner exigeait l'excellence sur
+// les huit à la fois. La moyenne de puissance récompense l'excellence sur un
+// mécanisme — voir EXPOSANT_PIEGEAGE dans scoring/model.py, dont cette valeur
+// doit rester la copie exacte.
+const EXPOSANT_PIEGEAGE = 3;
+
+function moyennePonderee(props, cles, exposant = 1) {
   // Renormalisation sur les seuls criteres actifs : mettre un poids a zero doit
   // redistribuer son influence, pas ecraser le score global.
   let somme = 0;
@@ -177,15 +184,16 @@ function moyennePonderee(props, cles) {
   for (const cle of cles) {
     const poids = ETAT.poids[cle] || 0;
     if (poids <= 0) continue;
-    somme += (props[`s_${cle}`] || 0) * poids;
+    somme += poids * Math.pow(Math.max(props[`s_${cle}`] || 0, 0), exposant);
     total += poids;
   }
-  return total > 0 ? somme / total : null;
+  return total > 0 ? Math.pow(somme / total, 1 / exposant) : null;
 }
 
 function scoreRejoue(props) {
   const cles = ETAT.criteres.map((c) => c.cle);
-  const piegeage = moyennePonderee(props, cles.filter((c) => !DISPONIBILITE.includes(c)));
+  const piegeage = moyennePonderee(props, cles.filter((c) => !DISPONIBILITE.includes(c)),
+                                   EXPOSANT_PIEGEAGE);
   if (piegeage === null) return 0;
 
   let dispo = moyennePonderee(props, cles.filter((c) => DISPONIBILITE.includes(c)));
