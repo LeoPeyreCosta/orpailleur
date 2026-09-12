@@ -128,6 +128,17 @@ un traceur passif. **Cet amortissement reste sans mesure à l'appui** : il est
 exposé en configuration (`scoring.exposant_dilution`) précisément pour être
 discuté.
 
+*Domaine de validité de l'équation* : Hawkes dilue une anomalie **ponctuelle**
+dans le sédiment stérile qui l'entoure. Le terme `Aa/Am` n'a de sens que si
+l'anomalie occupe une fraction connue et petite du bassin. Une **lithologie**
+n'est pas ponctuelle : quand tout le bassin amont est granitique, il n'existe
+pas de stérile où se diluer, et le rapport des surfaces ne mesure plus rien.
+Le modèle ne dilue donc que les indices ponctuels — gîtes et anciennes mines —
+et laisse les classes lithologiques à leur poids plein
+(`criteria.CLASSES_ETENDUES`). La version précédente les diluait comme des
+filons, ce qui écrasait mécaniquement tout indice lithologique dès que le cours
+d'eau grandissait, c'est-à-dire précisément là où l'orpaillage se pratique.
+
 Raffinements publiés, non implémentés : incorporation de la **densité de
 drainage**
 ([GEEA 17-3](https://geea.lyellcollection.org/content/17/3/194)), de la

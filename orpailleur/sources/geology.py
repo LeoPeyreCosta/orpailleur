@@ -42,6 +42,28 @@ class GeologyLayer:
                 hits.append((self.classes[idx], self.labels[idx]))
         return hits
 
+    def parts(self, secteur) -> dict[str, float]:
+        """Part de surface occupee par chaque classe lithologique dans `secteur`.
+
+        Retenir la meilleure classe presente donnerait pleine confiance a un
+        petit pointement granitique isole au milieu d'un bassin sedimentaire.
+        Ce qui compte, quand on lit une carte au millionieme pour deviner un
+        bassin qu'on n'a pas acquis, c'est ce qui le couvre majoritairement.
+        """
+        if self._tree is None or secteur.is_empty:
+            return {}
+        total = secteur.area
+        if total <= 0:
+            return {}
+        aires: dict[str, float] = {}
+        for idx in self._tree.query(secteur):
+            idx = int(idx)
+            part = self.polygons[idx].intersection(secteur)
+            if part.is_empty:
+                continue
+            aires[self.classes[idx]] = aires.get(self.classes[idx], 0.0) + part.area
+        return {classe: aire / total for classe, aire in aires.items()}
+
 
 class FaultLayer:
     def __init__(self, lines: list):

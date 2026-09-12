@@ -16,10 +16,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from shapely.geometry import LineString, mapping
+from shapely.geometry import LineString, Point, box, mapping
 
 from orpailleur.geo import force_2d, reproject
 from orpailleur.geom import network, segmentation
+from orpailleur.pipeline import _greffer_contexte, _secteur_amont
+from orpailleur.scoring import criteria
+from orpailleur.config import Config
+from orpailleur.sources.geology import GeologyLayer, classify
+from orpailleur.sources.gites import OccurrenceLayer
 from orpailleur.sources.hydro import _NATURES_EXCLUES, _normalise_bdtopo, _parse_width
 
 ECHECS: list[str] = []
@@ -114,12 +119,121 @@ def cas_largeurs():
              "« Sans objet » ne produit pas de largeur")
 
 
+def cas_lithologie_non_diluee():
+    """Une lithologie ne se dilue pas comme un filon.
+
+    L'equation de Hawkes dilue une anomalie ponctuelle dans le sediment sterile
+    qui l'entoure. Une lithologie couvre une surface : quand tout le bassin
+    amont est granitique, il n'y a pas de sterile ou se diluer. Appliquer la
+    dilution aux deux ecrasait tout indice lithologique des que le cours d'eau
+    grandissait -- c'est-a-dire la ou l'orpaillage se pratique.
+    """
+    print("\nDilution des indices etendus")
+    # Meme configuration, meme rapport de bassins (1 km draine par la source,
+    # 100 km au troncon), une seule difference : la nature de l'indice.
+    petit, grand = 1_000.0, 100_000.0
+    litho = criteria.upstream_source_score(
+        [("source_moderee", 0.0, petit, "micaschiste")], 25_000.0, grand, 0.5)
+    filon = criteria.upstream_source_score(
+        [("gite_autre", 0.0, petit, "gite")], 25_000.0, grand, 0.5)
+
+    verifier(abs(litho - criteria.POIDS_INDICE["source_moderee"]) < 1e-3,
+             "une lithologie amont garde tout son poids sur un grand bassin")
+    verifier(filon < criteria.POIDS_INDICE["gite_autre"] * 0.2,
+             "un gite ponctuel, lui, reste dilue par le rapport des bassins")
+    verifier(litho > filon,
+             "l'indice etendu l'emporte donc sur l'indice ponctuel plus faible")
+
+    # Et ce qui est affiche doit etre ce qui a compte.
+    gagnante = criteria.meilleure_contribution(
+        [("gite_autre", 0.0, petit, "gite"),
+         ("source_moderee", 0.0, petit, "micaschiste")], 25_000.0, grand, 0.5)
+    verifier(gagnante is not None and gagnante[0] == "source_moderee",
+             "la contribution affichee est celle qui porte le score")
+
+
+def _reseau_deux_tetes():
+    """Deux ruisseaux paralleles coulant vers l'est, l'un touchant le bord."""
+    traits = [
+        # tete a x=0, sur le bord ouest de l'emprise
+        {"geometry": LineString([(0, 500), (3_000, 500)]), "properties": {}},
+        # tete a x=5000, en plein milieu
+        {"geometry": LineString([(5_000, 2_000), (8_000, 2_000)]), "properties": {}},
+    ]
+    return network.build(traits, snap_m=2.0)
+
+
+def cas_contexte_amont():
+    """Une tete posee sur le bord de l'emprise n'est pas une source.
+
+    C'est le point ou un bassin qu'on n'a pas acquis se deverse dans le reseau
+    connu. Le Salat entre dans la fenetre en drainant deja des centaines de
+    kilometres carres de socle pyreneen : ne rien lui accorder revient a le
+    declarer sterile faute de l'avoir regarde.
+    """
+    print("\nContexte regional des tetes de reseau coupees")
+    reseau = _reseau_deux_tetes()
+    verifier(len(reseau.tetes()) == 2, "les deux ruisseaux sont bien des tetes de reseau")
+
+    secteur = _secteur_amont(reseau.edges[0], 20_000.0)
+    verifier(secteur is not None and secteur.contains(Point(-10_000, 500)),
+             "le secteur s'ouvre vers l'amont")
+    verifier(secteur is not None and not secteur.contains(Point(10_000, 500)),
+             "et pas vers l'aval")
+
+    # Socle a l'ouest, couvrant tout le demi-disque amont de la premiere tete.
+    socle = box(-40_000, -40_000, -100, 40_000)
+    formations = GeologyLayer([socle], ["micaschistes"], ["source_moderee"])
+    vide = OccurrenceLayer([], [], [])
+
+    classes = {0: [], 1: []}
+    greffes = _greffer_contexte(reseau, classes, formations, vide,
+                                (0.0, 0.0, 10_000.0, 10_000.0), 20_000.0)
+    verifier(greffes == 1, "une seule tete est greffee : celle qui touche le bord")
+    verifier(any(e[0] == "contexte_source_moderee" for e in classes[0]),
+             "elle herite du socle situe en amont du bord")
+    verifier(classes[1] == [],
+             "la tete interieure, elle, est une vraie source et n'herite de rien")
+    verifier(all(e[2] > 0 for e in classes[0]),
+             "l'indice greffe porte une distance : il est vu au-dela du reseau")
+    verifier(criteria.POIDS_INDICE["contexte_source_moderee"]
+             < criteria.POIDS_INDICE["source_moderee"],
+             "et il pese moins qu'une lithologie reellement traversee")
+
+
+def cas_classement_lithologique():
+    """« quartz » ne doit pas promouvoir les quartzites.
+
+    Le mot etait cherche tel quel dans la liste des encaissants filoniens, et
+    se trouve contenu dans « quartzite » : tout gres metamorphise etait donc
+    classe au rang d'encaissant filonien, soit le poids d'indice le plus fort
+    apres un gite recense. Sur une zone temoin sterile, un seul polygone de
+    quartzite suffisait a ruiner la demonstration.
+    """
+    print("\nClassement lithologique")
+    litho = Config.load(None).section("lithology")
+    attendus = {
+        "Quartzites et gres quartzeux": "source_moderee",
+        "Filons de quartz aurifere": "source_forte",
+        "Veine de quartz a arsenopyrite": "source_forte",
+        "Micaschistes et gneiss": "source_moderee",
+        "Craie blanche a silex": "defavorable",
+        "Alluvions recentes, sables et graviers": "placer",
+    }
+    for description, attendu in attendus.items():
+        obtenu = classify(description, litho)
+        verifier(obtenu == attendu,
+                 f"« {description} » -> {attendu}"
+                 + ("" if obtenu == attendu else f" (obtenu : {obtenu})"))
+
+
 def main() -> int:
     print("=" * 64)
     print("NON-REGRESSION — pannes constatees sur donnees reelles")
     print("=" * 64)
     for cas in (cas_geometries_3d, cas_assemblage_resistant, cas_natures_conservees,
-                cas_troncons_fictifs, cas_largeurs):
+                cas_troncons_fictifs, cas_largeurs, cas_lithologie_non_diluee,
+                cas_contexte_amont, cas_classement_lithologique):
         cas()
 
     print("\n" + "=" * 64)

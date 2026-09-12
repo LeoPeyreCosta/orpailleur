@@ -21,6 +21,18 @@ segmentation:
   # situes dans l'emprise demandee sont scores et exportes.
   marge_amont_m: 6000
 
+  # Emprise de contexte, pour la geologie et les gites seulement. Le reseau
+  # hydrographique coute trop cher pour etre acquis sur des dizaines de
+  # kilometres ; la lithologie au millionieme et les gites, eux, sont legers.
+  # Sans elle, un fleuve qui entre dans la fenetre deja forme est juge sur les
+  # six derniers kilometres de son bassin : le Salat draine les Pyrenees, et le
+  # controle en zones connues le notait a peine mieux que l'Eure en Beauce.
+  # rayon_contexte_m est le rayon du demi-disque amont ouvert a partir de
+  # chaque tete de reseau coupee par le bord, et doit rester inferieur a la
+  # difference entre les deux marges.
+  marge_contexte_m: 30000
+  rayon_contexte_m: 20000
+
   # Sections en travers : dix sondages altimetriques par troncon pour estimer
   # la largeur du fond de vallee, donc l'epaisseur probable des alluvions.
   # C'est le poste de calcul le plus couteux apres le profil en long ;
@@ -126,9 +138,15 @@ lithology:
   # Encaissants classiques des filons aurifers du socle francais
   # (Limousin, Cevennes, Montagne Noire, Armorique, Ariege, Vosges).
   primary_source:
+    # « quartz » seul ne peut pas figurer ici : il est contenu dans
+    # « quartzite », roche metamorphique banale deja rangee plus bas, et
+    # promouvait donc tout gres metamorphise au rang d'encaissant filonien.
+    # Ce qui signe un filon, c'est le mot « filon » lui-meme, ou une
+    # paragenese sulfuree.
     strong:
-      ["quartz", "filon", "mineralis", "sulfur", "arsenopyrite", "pyrite",
-       "mylonit", "cisaill", "shear", "stockwerk", "hydrothermal", "gossan", "chapeau de fer"]
+      ["filon", "veine de quartz", "quartz aurifere", "mineralis", "sulfur",
+       "arsenopyrite", "pyrite", "mylonit", "cisaill", "shear", "stockwerk",
+       "hydrothermal", "gossan", "chapeau de fer"]
     moderate:
       ["micaschiste", "schiste", "gneiss", "migmatite", "amphibolite", "metabasite",
        "roche verte", "greenstone", "leucogranite", "granodiorite", "granite",
@@ -192,11 +210,16 @@ scoring:
 
   # Un troncon doit depasser ce score pour apparaitre dans l'export "cibles".
   #
-  # Cale sur le controle en zones connues. La valeur precedente, 0,55, etait
-  # inatteignable : le meilleur troncon des quatre zones, districts auriferes
-  # du Limousin et de l'Ariege compris, plafonnait a 0,38. Un seuil que rien
-  # n'atteint ne trie rien.
+  # Cale sur le controle en zones connues, et plus precisement sur la zone
+  # sterile : l'Eure a Chartres plafonnait a 0,200 alors qu'il ne peut pas y
+  # avoir d'or dans la craie. Ce maximum est donc le plafond des faux positifs
+  # du modele, et le seuil doit se placer au-dessus, avec une marge. Le regler
+  # sur les zones auriferes serait circulaire.
   #
-  # La commande "controler" affiche la distribution des scores par decile :
-  # c'est sur elle qu'il faut regler ce seuil, pas au jugé.
-  target_threshold: 0.45
+  # Historique : 0,55 puis 0,45, l'un et l'autre hors d'atteinte -- le meilleur
+  # troncon du Salat, principale riviere aurifere de l'Ariege, plafonnait a
+  # 0,401. Un seuil que rien n'atteint ne trie rien.
+  #
+  # La commande "controler" recalcule la valeur conseillee a chaque passage :
+  # c'est elle qu'il faut recopier ici, pas un chiffre choisi au juge.
+  target_threshold: 0.30

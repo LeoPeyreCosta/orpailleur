@@ -150,6 +150,15 @@ class Network:
             accumulated[idx] = upstream
         return accumulated
 
+    def tetes(self) -> list[int]:
+        """Aretes sans aucun apport amont.
+
+        Ce sont les sources du reseau connu -- ce qui n'est pas la meme chose
+        que les sources du reseau reel : une tete posee sur le bord de
+        l'emprise acquise n'est pas une source mais une coupure.
+        """
+        return [e.index for e in self.edges if not self.in_edges.get(e.node_from)]
+
     def confluence_nodes(self) -> set[int]:
         """Noeuds ou au moins deux troncons convergent."""
         return {node for node, ins in self.in_edges.items() if len(ins) >= 2}

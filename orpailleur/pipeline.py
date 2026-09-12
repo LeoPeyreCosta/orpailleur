@@ -13,9 +13,10 @@ Ordre impose par les dependances :
 from __future__ import annotations
 
 import logging
+import math
 from typing import Any
 
-from shapely.geometry import Point, box
+from shapely.geometry import Point, Polygon, box
 
 from .geo import bbox_elargie, bbox_to, feature, reproject
 from .geom import confinement as conf_mod
@@ -28,6 +29,7 @@ from .sources import geology as geo_src
 from .sources import acces as acces_src
 from .sources import gites as gites_src
 from .sources import hydro as hydro_src
+from .sources.hydro import _parse_width
 from .sources import surfaces as surf_src
 from .sources.elevation import ElevationClient
 
@@ -43,6 +45,14 @@ _NOMS_INDICE = {
     "placer": "materiau de placer",
 }
 
+# Indices lus sur la carte regionale, au-dela du reseau acquis : on les nomme
+# distinctement pour que la fiche d'une cible ne fasse jamais passer une
+# deduction regionale pour une observation locale.
+_NOMS_INDICE.update({
+    "contexte_" + classe: "amont regional : " + nom
+    for classe, nom in list(_NOMS_INDICE.items())
+})
+
 
 def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = True) -> dict[str, Any]:
     projected = cfg.get("crs.projected", "EPSG:2154")
@@ -53,12 +63,22 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     slope_win = float(cfg.get("segmentation.slope_window_m", 400))
     snap = float(cfg.get("segmentation.node_snap_m", 2.0))
     marge = float(cfg.get("segmentation.marge_amont_m", 6000))
+    marge_contexte = float(cfg.get("segmentation.marge_contexte_m", 30000))
+    rayon_contexte = float(cfg.get("segmentation.rayon_contexte_m", 20000))
 
     # Emprise elargie : la source primaire d'un troncon est presque toujours
     # hors de la fenetre demandee, puisqu'elle est en amont. Tout est acquis
     # large, seuls les troncons de la fenetre sont scores et rendus.
     bbox_large = bbox_elargie(bbox_wgs84, marge, projected)
     interet = box(*bbox_to(bbox_wgs84, geographic, projected))
+
+    # Emprise de contexte. Le reseau hydrographique coute trop cher pour etre
+    # acquis sur des dizaines de kilometres, mais la lithographie au millionieme
+    # et les gites sont legers : on les prend beaucoup plus large, pour pouvoir
+    # dire de quel socle descend un cours d'eau qui entre dans la fenetre deja
+    # forme. Sans cela un fleuve est juge sur les six derniers kilometres de son
+    # bassin, ce qui revient a le declarer sterile faute de l'avoir regarde.
+    bbox_contexte = bbox_elargie(bbox_wgs84, max(marge, marge_contexte), projected)
     if marge > 0:
         log.info("Emprise elargie de %.0f m pour capter les bassins amont.", marge)
 
@@ -104,10 +124,13 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     occurrences = gites_src.OccurrenceLayer([], [], [])
     if with_geology:
         log.info("Acquisition de la geologie BRGM...")
-        formations = geo_src.fetch_formations(cfg, bbox_large, projected)
+        formations = geo_src.fetch_formations(cfg, bbox_contexte, projected)
+        # Les accidents tectoniques ne comptent qu'au contact du lit : les
+        # prendre sur l'emprise de contexte saturerait le plafond de features
+        # avec des failles lointaines, au risque de perdre les proches.
         faults = geo_src.fetch_faults(cfg, bbox_large, projected)
         log.info("Acquisition des gites et anciennes mines...")
-        occurrences = gites_src.fetch(cfg, bbox_large, projected)
+        occurrences = gites_src.fetch(cfg, bbox_contexte, projected)
 
     log.info("Acquisition des surfaces en eau...")
     surfaces = surf_src.fetch(cfg, bbox_large, projected)
@@ -120,6 +143,8 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
 
     rayon = float(cfg.get("sources.occurrences.rayon_versant_m", 2000))
     edge_classes = _edge_classes(network, formations, occurrences, rayon)
+    _greffer_contexte(network, edge_classes, formations, occurrences,
+                      bbox_to(bbox_large, geographic, projected), rayon_contexte)
     confluences = _confluence_positions(
         network, chains, accumulation, edge_classes,
         float(cfg.get("scoring.decay.upstream_source_m", 15000)))
@@ -311,18 +336,33 @@ def _largeur_amont(largeurs, chain_id: int, mid_m: float, fenetre_m: float) -> f
 
 _CLASSES_OR = {"mine_or", "gite_or", "source_forte"}
 
+# Les memes indices, mais lus sur la carte regionale au-dela du reseau acquis.
+# Ils ne suffisent pas a declarer un affluent aurifere ; ils interdisent en
+# revanche de le declarer sterile, puisqu'on sait seulement qu'il sort d'un
+# secteur porteur de socle.
+_CLASSES_OR_CONTEXTE = {"contexte_" + classe for classe in _CLASSES_OR}
+
 
 def _affluent_aurifere(network, edge_index: int, edge_classes, portee_m: float) -> bool | None:
-    """L'affluent draine-t-il une mineralisation ? None si la geologie manque."""
+    """L'affluent draine-t-il une mineralisation ?
+
+    True si un indice observe l'atteste, False si rien n'a ete vu dans un
+    bassin qu'on a pu regarder en entier, None quand on ne peut pas trancher :
+    geologie absente, ou bassin coupe par le bord de l'emprise et seulement
+    eclaire par la carte regionale.
+    """
     if not edge_classes:
         return None
-    vu = {k for k, _ in edge_classes.get(edge_index, [])}
+    vu = {entree[0] for entree in edge_classes.get(edge_index, [])}
     if vu & _CLASSES_OR:
         return True
+    contexte = bool(vu & _CLASSES_OR_CONTEXTE)
     for amont, _ in network.walk_upstream(edge_index, portee_m):
-        if {k for k, _ in edge_classes.get(amont, [])} & _CLASSES_OR:
+        vu = {e[0] for e in edge_classes.get(amont, [])}
+        if vu & _CLASSES_OR:
             return True
-    return False
+        contexte = contexte or bool(vu & _CLASSES_OR_CONTEXTE)
+    return None if contexte else False
 
 
 def _confluence_positions(network, chains, accumulation, edge_classes=None,
@@ -360,15 +400,20 @@ def _confluence_positions(network, chains, accumulation, edge_classes=None,
     return out
 
 
-def _edge_classes(network, formations, occurrences, rayon_versant_m: float) -> dict[int, list[str]]:
+def _edge_classes(network, formations, occurrences, rayon_versant_m: float) -> dict[int, list[tuple[str, str, float]]]:
     """Indices rattaches a chaque arete : lithologie traversee et occurrences
     situees a portee de versant.
 
     Une occurrence n'a pas besoin d'etre sur le cours d'eau : un filon livre sa
     charge au ruisseau le plus proche, en contrebas. Le rayon de versant traduit
     cette distance de transfert.
+
+    Chaque indice porte une distance supplementaire, nulle pour tout ce qui est
+    observe sur l'arete meme. Seuls les indices greffes par le contexte
+    regional en portent une : ils sont vus au-dela du reseau acquis, et cette
+    distance-la doit s'ajouter au trajet pour que la decroissance reste juste.
     """
-    out: dict[int, list[tuple[str, str]]] = {}
+    out: dict[int, list[tuple[str, str, float]]] = {}
     for edge in network.edges:
         indices: dict[str, str] = {}
         if len(formations):
@@ -377,8 +422,137 @@ def _edge_classes(network, formations, occurrences, rayon_versant_m: float) -> d
         if len(occurrences):
             for klass, libelle in occurrences.proches(edge.geometry, rayon_versant_m):
                 indices[klass] = libelle  # l'occurrence nommee prime sur la lithologie
-        out[edge.index] = sorted(indices.items())
+        out[edge.index] = [(klass, libelle, 0.0) for klass, libelle in sorted(indices.items())]
     return out
+
+
+# Parts de surface au-dela desquelles on accorde au bassin invisible une
+# lithologie favorable. Elles se lisent sur une carte au millionieme : deux
+# paliers suffisent, la donnee n'en supporte pas davantage.
+SEUIL_CONTEXTE_FORT = 0.55
+SEUIL_CONTEXTE_MODERE = 0.25
+
+# Tolerance de detection du bord de l'emprise acquise. Genereuse a dessein :
+# l'emprise est demandee en WGS84 et testee en Lambert-93, et la convergence
+# des meridiens fait tourner le rectangle de plus d'un degre a l'ouest de la
+# France, soit quelques centaines de metres d'ecart sur une fenetre de 20 km.
+_BORD_M = 1000.0
+
+# Largeur de lit au-dela de laquelle une tete de reseau ne peut pas etre une
+# source, ou qu'elle se trouve : aucun ruisseau ne nait large de cinq metres.
+# Le cas se produit quand la couche hydrographique s'arrete avant l'amont reel,
+# et le test de bord ne l'attrape pas.
+_LARGEUR_NON_SOURCE_M = 5.0
+
+_LITHO_EN_CLAIR = {
+    "source_forte": "encaissant filonien",
+    "source_moderee": "socle cristallin ou metamorphique",
+    "placer": "alluvions",
+    "defavorable": "couverture sedimentaire",
+    "neutre": "lithologie indeterminee",
+    "inconnu": "lithologie non renseignee",
+}
+
+
+def _libelle_parts(parts: dict[str, float]) -> str:
+    """Composition du secteur amont, en clair, pour la fiche d'une cible."""
+    ordre = sorted(parts.items(), key=lambda kv: -kv[1])
+    lisible = ["%s %d %%" % (_LITHO_EN_CLAIR.get(k, k), round(v * 100))
+               for k, v in ordre[:3] if v >= 0.05]
+    if not lisible:
+        return "secteur amont"
+    return "secteur amont : " + ", ".join(lisible)
+
+
+def _secteur_amont(edge, rayon_m: float):
+    """Demi-disque ouvert vers l'amont a partir de la tete d'une arete.
+
+    Faute de connaitre le bassin reel, on prend le demi-plan d'ou le cours
+    d'eau arrive : c'est exactement ce que fait un prospecteur devant une carte
+    geologique, et cela suffit a distinguer un ruisseau qui descend du socle
+    d'un ruisseau qui descend de la craie.
+    """
+    coords = list(edge.geometry.coords)
+    if len(coords) < 2 or rayon_m <= 0:
+        return None
+    tete, aval = coords[0], coords[-1]
+    dx, dy = tete[0] - aval[0], tete[1] - aval[1]
+    if math.hypot(dx, dy) <= 0:
+        return None
+    theta = math.atan2(dy, dx)
+
+    pas = 24
+    points = [(tete[0], tete[1])]
+    for i in range(pas + 1):
+        angle = theta - math.pi / 2 + math.pi * i / pas
+        points.append((tete[0] + rayon_m * math.cos(angle),
+                       tete[1] + rayon_m * math.sin(angle)))
+    return Polygon(points)
+
+
+def _greffer_contexte(network, edge_classes, formations, occurrences,
+                      bbox_acquise, rayon_m: float) -> int:
+    """Donne aux tetes de reseau coupees par le bord de l'emprise la geologie
+    du secteur d'ou elles descendent.
+
+    Une tete posee sur le bord n'est pas une source : c'est le point ou un
+    bassin qu'on n'a pas acquis se deverse dans le reseau connu. Le Salat entre
+    dans la fenetre en drainant deja des centaines de kilometres carres de
+    socle pyreneen ; ne rien lui accorder revient a le declarer sterile faute
+    de l'avoir regarde. L'Eure entre en drainant de la craie et doit rester
+    sterile pour la meme lecture. C'est cette dissymetrie que la carte
+    regionale tranche, et elle seule : le reseau, lui, coute trop cher pour
+    etre acquis sur des dizaines de kilometres.
+    """
+    if rayon_m <= 0 or (not len(formations) and not len(occurrences)):
+        return 0
+
+    minx, miny, maxx, maxy = bbox_acquise
+    greffes = 0
+    for index in network.tetes():
+        edge = network.edges[index]
+        x, y = edge.geometry.coords[0][:2]
+        au_bord = (x - minx < _BORD_M or maxx - x < _BORD_M
+                   or y - miny < _BORD_M or maxy - y < _BORD_M)
+        largeur = _parse_width(edge.props) or 0.0
+        if not au_bord and largeur < _LARGEUR_NON_SOURCE_M:
+            continue   # vraie source : son bassin tient deja dans le reseau
+
+        secteur = _secteur_amont(edge, rayon_m)
+        if secteur is None:
+            continue
+        tete = Point(x, y)
+        trouves: dict[str, tuple[str, float]] = {}
+
+        if len(formations):
+            parts = formations.parts(secteur)
+            fort = parts.get("source_forte", 0.0)
+            favorable = fort + parts.get("source_moderee", 0.0)
+            # Distance representative de la traversee du secteur : la
+            # lithologie couvre une surface, elle n'a pas de point d'origine.
+            offset = rayon_m / 2.0
+            if fort >= SEUIL_CONTEXTE_FORT:
+                trouves["contexte_source_forte"] = (_libelle_parts(parts), offset)
+            elif favorable >= SEUIL_CONTEXTE_MODERE:
+                trouves["contexte_source_moderee"] = (_libelle_parts(parts), offset)
+
+        if len(occurrences):
+            for klass, libelle, distance in occurrences.dans_secteur(secteur, tete):
+                cle = "contexte_" + klass
+                if cle not in trouves or distance < trouves[cle][1]:
+                    trouves[cle] = (libelle, distance)
+
+        if not trouves:
+            continue
+        existants = edge_classes.setdefault(index, [])
+        existants.extend((klass, libelle, offset)
+                         for klass, (libelle, offset) in sorted(trouves.items()))
+        greffes += 1
+
+    if greffes:
+        log.info("Contexte regional greffe sur %d tete(s) de reseau coupee(s) par le bord.",
+                 greffes)
+    return greffes
 
 
 def _upstream_contributions(network, edge_index: int, edge_classes, scale_m: float,
@@ -395,11 +569,11 @@ def _upstream_contributions(network, edge_index: int, edge_classes, scale_m: flo
     def bassin(i: int) -> float:
         return accumulation.get(i, 0.0) + network.edges[i].length
 
-    contributions = [(klass, 0.0, bassin(edge_index), libelle)
-                     for klass, libelle in edge_classes.get(edge_index, [])]
+    contributions = [(klass, offset, bassin(edge_index), libelle)
+                     for klass, libelle, offset in edge_classes.get(edge_index, [])]
     for up_index, distance in network.walk_upstream(edge_index, scale_m * 3.0):
-        for klass, libelle in edge_classes.get(up_index, []):
-            contributions.append((klass, distance, bassin(up_index), libelle))
+        for klass, libelle, offset in edge_classes.get(up_index, []):
+            contributions.append((klass, distance + offset, bassin(up_index), libelle))
 
     cache[edge_index] = contributions
     return contributions
@@ -462,16 +636,16 @@ def _score_segment(seg, network, chains, profiles, accumulation, confluences,
     # --- geologie et occurrences
     has_geology = len(formations) > 0 or len(occurrences) > 0
     if has_geology:
-        local_classes = [k for k, _ in edge_classes.get(seg.edge_index, [])]
+        local_classes = [e[0] for e in edge_classes.get(seg.edge_index, [])]
         scores["placer_host"] = criteria.placer_host_score(local_classes)
         contributions = _upstream_contributions(
             network, seg.edge_index, edge_classes, upstream_scale, upstream_cache, accumulation)
         bassin_local = upstream_len + network.edges[seg.edge_index].length
         scores["upstream_source"] = criteria.upstream_source_score(
-            [(k, d, b) for k, d, b, _ in contributions], upstream_scale,
-            bassin_local, exposant_dilution)
+            contributions, upstream_scale, bassin_local, exposant_dilution)
 
-        gagnante = criteria.meilleure_contribution(contributions, upstream_scale)
+        gagnante = criteria.meilleure_contribution(
+            contributions, upstream_scale, bassin_local, exposant_dilution)
         if gagnante:
             klass, distance, _bassin, libelle = gagnante
             seg.props["indice_amont"] = _NOMS_INDICE.get(klass, klass)

@@ -91,6 +91,23 @@ class OccurrenceLayer:
                 trouves.append((self.classes[idx], self.etiquettes[idx]))
         return trouves
 
+    def dans_secteur(self, secteur, reference) -> list[tuple[str, str, float]]:
+        """(classe, etiquette, distance a `reference`) des occurrences du secteur.
+
+        Sert au contexte regional : la distance compte, puisqu'un gite situe a
+        vingt kilometres en amont ne pese pas comme un gite au bord du lit.
+        """
+        if self._tree is None:
+            return []
+        trouves = []
+        for idx in self._tree.query(secteur):
+            idx = int(idx)
+            geom = self.geometries[idx]
+            if geom.intersects(secteur):
+                trouves.append((self.classes[idx], self.etiquettes[idx],
+                                float(geom.distance(reference))))
+        return trouves
+
 
 # Champs porteurs de sens, dans l'ordre ou on souhaite les lire.
 _CHAMPS_ETIQUETTE = ("nom_gite", "nom_site", "c_substance", "substance",

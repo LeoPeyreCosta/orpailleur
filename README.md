@@ -84,13 +84,27 @@ classe les indices par force de preuve :
 |---|---|---|
 | Ancienne mine aurifère | 1,00 | minéralisée, assez riche pour être exploitée, et affleurante — donc érodée |
 | Gîte aurifère recensé | 0,95 | minéralisation constatée, pas seulement plausible |
-| Lithologie forte (quartz, cisaillement) | 0,80 | filon plausible, non constaté |
+| Lithologie forte (filon, cisaillement, sulfures) | 0,80 | filon plausible, non constaté |
 | Occurrence non aurifère | 0,40-0,50 | district métallifère : plusieurs substances s'associent souvent |
-| Lithologie modérée | 0,45 | encaissant favorable, indice indirect |
+| Lithologie modérée (socle cristallin ou métamorphique) | 0,45 | encaissant favorable, indice indirect |
+| Matériau de placer | 0,15 | alluvions : un piège, pas une source |
 
 Chaque contribution décroît avec la distance amont : une mine d'or à 30 km pèse
 moins qu'une lithologie favorable à 1 km, parce que l'or se disperse et
 s'affine en descendant.
+
+Les mêmes indices lus sur la carte régionale **au-delà du réseau acquis**
+(« amont régional » dans la fiche d'une cible) portent le même poids, **décoté
+de 45 %** (`criteria.CREDIT_CONTEXTE`) : la direction d'arrivée d'un cours
+d'eau dit de quel socle il descend, mais pas quelle part de son bassin ce
+socle représente.
+
+**Deux atténuations, deux domaines.** La distance s'applique à tous les
+indices. La **dilution** de Hawkes, elle, ne s'applique qu'aux indices
+*ponctuels* — gîtes et mines : un filon livre une quantité fixe d'or, qui se
+répartit dans un volume croissant. Une lithologie couvre une surface ; quand
+tout le bassin amont est granitique, il n'y a pas de stérile où se diluer, et
+le rapport des surfaces drainées ne mesure plus rien.
 
 #### Pourquoi l'encaissement de la vallée
 
@@ -305,12 +319,24 @@ tests/          banc d'essai synthétique hors ligne
 
 ## Limites à connaître
 
-- Le réseau, la géologie et les gîtes sont acquis sur une emprise **élargie de
-  6 km** (`segmentation.marge_amont_m`), parce que la source primaire d'un
-  tronçon est presque toujours en amont, donc hors de la fenêtre demandée.
-  Seuls les tronçons de la fenêtre sont scorés et exportés. Un bassin versant
-  s'étendant au-delà de cette marge reste tronqué : pour un secteur alimenté de
-  très loin, élargir l'emprise demandée.
+- Le réseau hydrographique est acquis sur une emprise **élargie de 6 km**
+  (`segmentation.marge_amont_m`), parce que la source primaire d'un tronçon est
+  presque toujours en amont, donc hors de la fenêtre demandée. Seuls les
+  tronçons de la fenêtre sont scorés et exportés.
+- La géologie et les gîtes, eux, sont pris **beaucoup plus large**
+  (`segmentation.marge_contexte_m`, 30 km par défaut) : ce sont des couches
+  légères, là où le réseau coûte cher. Une tête de réseau posée sur le bord de
+  l'emprise acquise n'est pas une source mais une **coupure** — le point où un
+  bassin qu'on n'a pas acquis se déverse dans le réseau connu. Le modèle lui
+  attribue la géologie du demi-disque amont dont elle descend
+  (`segmentation.rayon_contexte_m`), avec une décote, et la nomme
+  « amont régional » dans la fiche des cibles. Sans cela, le Salat — qui entre
+  dans n'importe quelle fenêtre en drainant déjà des centaines de km² de socle
+  pyrénéen — était jugé sur les six derniers kilomètres de son bassin, donc
+  déclaré stérile faute d'avoir été regardé. **Le bassin réel n'est toujours
+  pas calculé** : le demi-disque en est une approximation grossière, qui
+  suffit à distinguer un cours d'eau descendant du socle d'un cours d'eau
+  descendant de la craie, et rien de plus.
 - Les critères de pente sont **neutres à l'échelle** : un fleuve et un ruisseau
   sont jugés chacun à son propre régime. `slope_break` note la chute *relative*
   de pente, sans bonus de raideur absolue ; `low_gradient` compare la pente

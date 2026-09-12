@@ -112,6 +112,7 @@ def _statistiques(segments) -> dict[str, Any]:
 
     return {
         "nb": len(notes),
+        "notes": tries,
         "deciles": deciles,
         "moyenne": sum(notes) / len(notes),
         "mediane": tries[len(tries) // 2],
@@ -189,7 +190,7 @@ def _rendre_zone(lignes: list[str], fiche: dict[str, Any]) -> None:
         f"  {fiche['cibles']} cible(s) au-dessus de {fiche['seuil']}",
         f"  distribution  median {s['deciles'][0]:.3f}   3e quartile {s['deciles'][1]:.3f}"
         f"   9e decile {s['deciles'][2]:.3f}   95e {s['deciles'][3]:.3f}   99e {s['deciles'][4]:.3f}",
-        f"  geologie : {fiche['n_formations']} formation(s), "
+        f"  geologie sur l'emprise de contexte : {fiche['n_formations']} formation(s), "
         f"{fiche['n_occurrences']} occurrence(s) dont {fiche['n_occurrences_or']} aurifere(s)",
         "",
         "  Repartition par classe de largeur :",
@@ -286,6 +287,28 @@ def _synthese(lignes: list[str], fiches: list[dict[str, Any]]) -> None:
             "  Le modele rejette la zone sterile et ne lui trouve aucune cible.",
             f"  Il separe les zones auriferes d'un facteur {rapport:.1f}.",
         ]
+
+    # Seuil conseille. Il se lit sur la zone sterile et sur elle seule : son
+    # maximum est le plafond des faux positifs du modele, puisqu'il ne peut pas
+    # y avoir d'or dans la craie. Le caler sur les zones auriferes reviendrait
+    # a se donner raison.
+    plafond = sterile["stats"]["maximum"]
+    conseil = round(plafond * 1.5, 2)
+    seuil_actuel = reussies[0]["seuil"]
+    lignes += ["",
+               f"  Seuil de cible conseille : {conseil:.2f}",
+               f"  Maximum de la zone sterile {plafond:.3f}, majore de moitie.",
+               f"  Seuil actuellement configure : {seuil_actuel:.2f}"
+               + ("  -- a corriger dans config/sources.yml"
+                  if abs(seuil_actuel - conseil) > 0.02 else ""),
+               "",
+               "  Ce que ce seuil donnerait :"]
+    for fiche in reussies:
+        notes = fiche["stats"]["notes"]
+        retenus = sum(1 for v in notes if v >= conseil)
+        part = 100.0 * retenus / len(notes) if notes else 0.0
+        lignes.append(f"    {fiche['zone']['cle']:<14}{fiche['zone']['attendu']:>9}"
+                      f"{retenus:>6} cible(s) sur {len(notes):<6} ({part:.1f} %)")
 
     dispo_sterile = sterile["stats"]["disponibilite"]
     piege_sterile = sterile["stats"]["piegeage"]

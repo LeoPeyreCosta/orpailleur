@@ -81,7 +81,9 @@ def placer_host_score(classes: list[str]) -> float:
 # precisement le cas de l'or, charge de fond dense qui retarde sur le sediment
 # leger et se concentre dans le lit au lieu de se diluer comme un traceur
 # passif. On l'amortit donc, sans mesure a l'appui : voir REFERENCES.md.
-EXPOSANT_HAWKES = 1.0
+#
+# L'equation suppose une anomalie *ponctuelle*, diluee dans le sterile qui
+# l'entoure : voir CLASSES_ETENDUES plus bas, qui en delimite le domaine.
 
 
 def dilution(bassin_source_m: float, bassin_local_m: float, exposant: float = 0.5) -> float:
@@ -102,64 +104,103 @@ def dilution(bassin_source_m: float, bassin_local_m: float, exposant: float = 0.
     return min(1.0, (bassin_source_m / bassin_local_m) ** exposant)
 
 
-def upstream_source_score(contributions: list[tuple[str, float]], scale_m: float,
+# --------------------------------------------------------------------------- #
+# Hierarchie des indices amont
+# --------------------------------------------------------------------------- #
+
+# Une mine ou un gite aurifere recense prime sur toute lecture lithologique : le
+# premier constate une mineralisation, la seconde ne fait que la rendre
+# plausible. Une mine prouve en outre que le filon affleurait, donc qu'il a
+# nourri l'erosion. Une occurrence non aurifere compte quand meme : les
+# districts metalliferes associent souvent plusieurs substances.
+POIDS_INDICE: dict[str, float] = {
+    "mine_or": 1.0,
+    "gite_or": 0.95,
+    "source_forte": 0.80,
+    "mine_autre": 0.50,
+    "source_moderee": 0.45,
+    "gite_autre": 0.40,
+    "placer": 0.15,
+}
+
+# Indices etendus, par opposition aux indices ponctuels. L'equation de Hawkes
+# dilue une anomalie *ponctuelle* dans le sediment sterile qui l'entoure : un
+# filon livre une quantite fixe d'or, qui se repartit dans un volume croissant.
+# Une lithologie n'est pas un point. Quand tout le bassin amont est granitique,
+# il n'y a pas de sterile ou se diluer, et le rapport des bassins ne mesure plus
+# rien. Diluer la lithologie comme un filon ecrasait mecaniquement tout indice
+# lithologique sur un cours d'eau un peu grand -- c'est-a-dire precisement la ou
+# l'orpaillage se pratique.
+CLASSES_ETENDUES = {"source_forte", "source_moderee", "placer"}
+
+# Indices lus sur la carte regionale au-dela du reseau hydrographique acquis.
+# La direction d'arrivee d'un cours d'eau dit de quel socle il descend, mais on
+# ignore quelle part de son bassin ce socle represente : l'indice est reel, sa
+# portee est incertaine, d'ou une decote.
+CREDIT_CONTEXTE = 0.55
+PREFIXE_CONTEXTE = "contexte_"
+
+POIDS_INDICE.update({
+    PREFIXE_CONTEXTE + classe: round(poids * CREDIT_CONTEXTE, 3)
+    for classe, poids in list(POIDS_INDICE.items())
+})
+
+# Aucun indice de contexte n'est dilue, pas meme un gite ponctuel : on ne
+# connait pas le bassin qu'il alimente, puisque c'est justement le bassin qu'on
+# n'a pas acquis. Appliquer par-dessus la decote une dilution calculee sur un
+# bassin tronque reviendrait a compter deux fois la meme incertitude, et dans
+# une direction qu'on ne maitrise pas. La decote la porte seule.
+CLASSES_ETENDUES |= {classe for classe in POIDS_INDICE
+                     if classe.startswith(PREFIXE_CONTEXTE)}
+
+
+def _note_indice(contribution, scale_m: float, bassin_local_m: float | None,
+                 exposant_dilution: float) -> float:
+    """Note d'un indice amont : poids de sa classe, attenue par la distance
+    parcourue puis, s'il est ponctuel, par la dilution.
+
+    `contribution` est un tuple (classe, distance_m, bassin_draine_m, libelle) ;
+    seuls les trois premiers champs comptent ici.
+    """
+    klass, distance = contribution[0], contribution[1]
+    base = POIDS_INDICE.get(klass, 0.0)
+    if base <= 0:
+        return 0.0
+    note = base * _decay(distance, scale_m)
+    bassin_source = contribution[2] if len(contribution) > 2 else None
+    if klass not in CLASSES_ETENDUES and bassin_source is not None and bassin_local_m:
+        note *= dilution(bassin_source, bassin_local_m, exposant_dilution)
+    return note
+
+
+def upstream_source_score(contributions, scale_m: float,
                           bassin_local_m: float | None = None,
                           exposant_dilution: float = 0.5) -> float:
     """Presence d'une source primaire potentielle dans le bassin amont.
 
-    `contributions` liste les (classe d'indice, distance amont en m) des
-    troncons draines. On retient la meilleure contribution ponderee par la
-    distance : l'or alluvionnaire se concentre surtout dans les premiers
-    kilometres sous sa source, puis se disperse et s'affine.
+    `contributions` liste les indices draines sous la forme
+    (classe, distance amont en m, bassin draine en m, libelle). On retient la
+    meilleure contribution ponderee : l'or alluvionnaire se concentre surtout
+    dans les premiers kilometres sous sa source, puis se disperse et s'affine.
     """
     if not contributions:
         return 0.0
-    # Hierarchie explicite des indices. Une mine ou un gite aurifere recense
-    # prime sur toute lecture lithologique : le premier constate une
-    # mineralisation, la seconde ne fait que la rendre plausible. Une mine
-    # prouve en outre que le filon affleurait, donc qu'il a nourri l'erosion.
-    # Une occurrence non aurifere compte quand meme : les districts
-    # metalliferes associent souvent plusieurs substances.
-    weights = {
-        "mine_or": 1.0,
-        "gite_or": 0.95,
-        "source_forte": 0.80,
-        "mine_autre": 0.50,
-        "source_moderee": 0.45,
-        "gite_autre": 0.40,
-        "placer": 0.15,
-    }
-    best = 0.0
-    for contribution in contributions:
-        klass, distance = contribution[0], contribution[1]
-        base = weights.get(klass, 0.0)
-        if base <= 0:
-            continue
-        note = base * _decay(distance, scale_m)
-        # Bassin draine au point ou la source alimente le reseau, quand il est
-        # connu : sans lui on ne module pas plutot que de deviner.
-        bassin_source = contribution[2] if len(contribution) > 2 else None
-        if bassin_source is not None and bassin_local_m:
-            note *= dilution(bassin_source, bassin_local_m, exposant_dilution)
-        best = max(best, note)
+    best = max(_note_indice(c, scale_m, bassin_local_m, exposant_dilution)
+               for c in contributions)
     return round(min(1.0, best), 4)
 
 
-def meilleure_contribution(contributions, scale_m: float):
+def meilleure_contribution(contributions, scale_m: float,
+                           bassin_local_m: float | None = None,
+                           exposant_dilution: float = 0.5):
     """Contribution qui porte le score, pour pouvoir la nommer a l'utilisateur.
 
-    Repose sur la meme ponderation que upstream_source_score : ce qui est
-    affiche est bien ce qui a compte.
+    Repose sur la meme notation que upstream_source_score : ce qui est affiche
+    est bien ce qui a compte.
     """
-    weights = {
-        "mine_or": 1.0, "gite_or": 0.95, "source_forte": 0.80,
-        "mine_autre": 0.50, "source_moderee": 0.45, "gite_autre": 0.40,
-        "placer": 0.15,
-    }
     meilleure, valeur = None, 0.0
     for contribution in contributions:
-        klass, distance = contribution[0], contribution[1]
-        note = weights.get(klass, 0.0) * _decay(distance, scale_m)
+        note = _note_indice(contribution, scale_m, bassin_local_m, exposant_dilution)
         if note > valeur:
             meilleure, valeur = contribution, note
     return meilleure
