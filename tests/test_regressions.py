@@ -330,9 +330,14 @@ def cas_geochimie():
     verifier(min(v[0] for v in anomalies.values()) >= 0.5,
              "aucune note propagee ne descend sous le point neutre")
 
+    # Une station rattachee mais au fond ne doit rien semer, tout en restant
+    # comptee comme rattachee : confondre « pas de station ici » et « une
+    # station qui ne dit rien » masquerait la minceur reelle de la couverture.
     au_fond = GeochimieLayer([Point(5_000, 20)], [20.0], ["Au fond"], fond=20.0)
-    verifier(_propager_geochimie(reseau, au_fond, 300.0, 25_000.0)[0] == {},
-             "une station au fond n'ensemence pas le reseau de zeros")
+    rien, comptes = _propager_geochimie(reseau, au_fond, 300.0, 25_000.0)
+    verifier(rien == {}, "une station au fond n'ensemence pas le reseau de zeros")
+    verifier(comptes[0] == 1 and comptes[1] == 0,
+             "mais elle est comptee rattachee, et non anomale")
 
     # Un fond regional est une mediane : sur trois stations, ce n'est pas une
     # statistique mais un tirage. Le controle a vu Saint-Yrieix passer de
@@ -363,13 +368,21 @@ def cas_geochimie():
     verifier(facteur_unite("barils") is None, "une unite inconnue est rejetee, et nommee")
 
     # Un prelevement hors de portee du reseau ne doit pas etre rattache.
+    au_fond = GeochimieLayer([Point(5_000, 20)], [20.0], ["Au fond"], fond=20.0)
     loin = GeochimieLayer([Point(5_000, 4_000)], [200.0], ["Ailleurs"], fond=20.0)
     rien, comptes = _propager_geochimie(reseau, loin, 300.0, 25_000.0)
     verifier(rien == {},
              "un prelevement a 4 km du lit n'est rattache a aucun cours d'eau")
-    verifier(comptes == (0, 1, 0),
+    verifier(comptes == (0, 0, 1, 0),
              "et il est compte hors de l'emprise du reseau, non comme un echec "
              "de rattachement")
+
+    # Une station rattachee mais au fond doit rester comptee comme rattachee :
+    # confondre « pas de station ici » et « une station qui ne dit rien »
+    # masquerait la minceur reelle de la couverture.
+    _rien, comptes = _propager_geochimie(reseau, au_fond, 300.0, 25_000.0)
+    verifier(comptes[0] == 1 and comptes[1] == 0,
+             "une station au fond est comptee rattachee, mais non anomale")
 
 
 def cas_critere_absent_nest_pas_nul():

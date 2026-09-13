@@ -164,7 +164,7 @@ def _analyser_zone(cfg, zone, dossier: Path, collecteur) -> dict[str, Any]:
         "n_bassins": resultat.get("n_bassins", 0),
         "n_analyses_geochimie": resultat.get("n_analyses_geochimie", 0),
         "n_analyses_brutes": resultat.get("n_analyses_brutes", 0),
-        "rattachement_geochimie": resultat.get("rattachement_geochimie", (0, 0, 0)),
+        "rattachement_geochimie": resultat.get("rattachement_geochimie", (0, 0, 0, 0)),
         "fond_geochimique": resultat.get("fond_geochimique"),
         "n_aretes_anomalie": resultat.get("n_aretes_anomalie", 0),
         "n_tetes": resultat.get("n_tetes", 0),
@@ -214,9 +214,9 @@ def _rendre_zone(lignes: list[str], fiche: dict[str, Any]) -> None:
         f"{fiche.get('n_analyses_geochimie', 0)} station(s), "
         f"fond {('%.1f mg/kg' % fiche['fond_geochimique']) if fiche.get('fond_geochimique') else 'inconnu'}"
         f", {fiche.get('n_aretes_anomalie', 0)} troncon(s) renseigne(s)",
-        "    dont %d station(s) rattachee(s) au reseau, %d hors de l'emprise du reseau, "
-        "%d dedans mais a plus de 300 m d'un cours d'eau"
-        % fiche.get("rattachement_geochimie", (0, 0, 0)),
+        "    dont %d rattachee(s) au reseau et %d anomale(s) ; %d hors de l'emprise "
+        "du reseau, %d dedans mais a plus de 300 m d'un cours d'eau"
+        % fiche.get("rattachement_geochimie", (0, 0, 0, 0)),
         "",
         "  Repartition par classe de largeur :",
         f"    {'largeur':<16}{'troncons':>10}{'score moyen':>14}{'meilleur':>11}",
