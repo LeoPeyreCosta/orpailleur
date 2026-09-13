@@ -120,6 +120,15 @@ SATURATION = 10.0
 # un fond mais un bruit d'analyse, et le rapport exploserait.
 FOND_PLANCHER = 5.0
 
+# Nombre de stations sous lequel on renonce a parler de fond regional.
+#
+# Le fond est une mediane : sur trois points, ce n'est pas une statistique mais
+# un tirage. Le controle l'a montre en grandeur reelle -- Saint-Yrieix donnait
+# 13,2 mg/kg sur 29 stations, puis 5,0 sur 3, c'est-a-dire le plancher. Un fond
+# effondre rend anomal tout sediment ordinaire, et le critere fabrique alors
+# des cibles au lieu d'en trouver. Mieux vaut se taire.
+MIN_STATIONS_FOND = 10
+
 
 class GeochimieLayer:
     """Analyses geocodees, normalisees par rapport au fond regional.
@@ -132,7 +141,8 @@ class GeochimieLayer:
     """
 
     def __init__(self, points: list, teneurs: list[float], stations: list[str],
-                 fond: float | None = None, unite: str = ""):
+                 fond: float | None = None, unite: str = "", n_analyses: int = 0):
+        self.n_analyses = n_analyses
         self.points = points
         self.teneurs = teneurs
         self.stations = stations
@@ -310,6 +320,13 @@ def fetch(cfg, bbox_wgs84, projected_crs: str) -> GeochimieLayer:
                         ", ".join(sorted(unites_rejetees)[:5]) or "-")
         return GeochimieLayer([], [], [])
 
+    if len(points) < MIN_STATIONS_FOND:
+        log.warning("Geochimie : %d station(s) seulement (%d analyse(s)) sur cette "
+                    "emprise, il en faut %d pour etablir un fond regional. "
+                    "Critere inconnu plutot que fonde sur un tirage.",
+                    len(points), len(analyses), MIN_STATIONS_FOND)
+        return GeochimieLayer([], [], [], n_analyses=len(analyses))
+
     fond = max(FOND_PLANCHER, _mediane(teneurs))
     if rejets["unite"]:
         log.warning("Geochimie : %d analyse(s) ecartee(s) pour unite inattendue (%s). "
@@ -319,4 +336,5 @@ def fetch(cfg, bbox_wgs84, projected_crs: str) -> GeochimieLayer:
              "fond regional %.1f %s (mediane des stations).",
              len(analyses), parametre.lower(), len(points), fond,
              next(iter(unites), ""))
-    return GeochimieLayer(points, teneurs, stations, fond, next(iter(unites), ""))
+    return GeochimieLayer(points, teneurs, stations, fond, next(iter(unites), ""),
+                          n_analyses=len(analyses))

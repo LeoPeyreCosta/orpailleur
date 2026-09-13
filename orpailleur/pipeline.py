@@ -136,16 +136,17 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         faults = geo_src.fetch_faults(cfg, bbox_large, projected)
         log.info("Acquisition des gites et anciennes mines...")
         occurrences = gites_src.fetch(cfg, bbox_contexte, projected)
-        # Emprise du RESEAU, non celle du contexte. Une analyse ne sert qu'une
-        # fois rattachee a une arete, a trois cents metres pres, et il n'y a
-        # d'aretes que dans l'emprise du reseau : tout ce qui est demande
-        # au-dela est jete apres coup. Le sondage a par ailleurs montre que le
-        # service rend des ReadTimeout sur les emprises larges, et l'emprise de
-        # contexte fait dix fois la surface de celle qu'il a passee sans
-        # broncher. Une donnee qu'on ne peut pas utiliser ne vaut pas de risquer
-        # celle qu'on peut.
+        # Emprise de CONTEXTE, et non celle du reseau. J'avais retreci cette
+        # requete en raisonnant sur le rattachement : une analyse ne sert qu'a
+        # trois cents metres d'une arete, donc tout le reste est jete. C'est
+        # vrai du rattachement, et faux du FOND. Le fond regional est une
+        # mediane, et une mediane sur trois stations n'est pas une statistique
+        # mais un tirage : le controle a vu Saint-Yrieix passer de 13,2 mg/kg
+        # sur 29 stations a 5,0 -- le plancher -- sur 3. Un fond effondre rend
+        # anomal tout sediment ordinaire. La meme requete sert deux usages
+        # d'echelles differentes, et c'est la plus large qui commande.
         log.info("Acquisition de la geochimie des sediments...")
-        geochimie = geochimie_src.fetch(cfg, bbox_large, projected)
+        geochimie = geochimie_src.fetch(cfg, bbox_contexte, projected)
         log.info("Acquisition des bassins versants topographiques...")
         bassins = bassins_src.fetch(cfg, bbox_contexte, projected)
 
@@ -221,6 +222,7 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         "n_occurrences_or": occurrences.nb_aurifere,
         "n_bassins": len(bassins),
         "n_analyses_geochimie": len(geochimie),
+        "n_analyses_brutes": geochimie.n_analyses,
         "fond_geochimique": geochimie.fond,
         "n_aretes_anomalie": len(anomalies),
         "n_tetes": len(network.tetes()),

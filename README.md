@@ -98,6 +98,13 @@ Trois choix méritent d'être connus :
   modèle normalise sur le **fond régional** — la médiane des stations de
   l'emprise — et sature à dix fois ce fond. Les teneurs géochimiques étant
   log-normales, c'est le rapport qui fait sens, non l'écart.
+- **Le fond se lit sur l'emprise de contexte, pas sur celle du réseau.** Une
+  analyse ne sert au *rattachement* qu'à trois cents mètres d'un tronçon, mais
+  le fond est régional par définition, et une médiane sur trois stations est un
+  tirage, pas une statistique. En dessous de dix stations le modèle renonce à
+  parler de fond et laisse le critère inconnu : un fond effondré rendrait
+  anomal tout sédiment ordinaire, et le critère fabriquerait des cibles au lieu
+  d'en trouver.
 - **Une station renseigne l'amont autant que l'aval.** Ce qu'elle mesure a été
   érodé quelque part en amont : une teneur anormale y désigne son bassin comme
   porteur. Et le même matériau continue vers l'aval en se diluant. Les stations

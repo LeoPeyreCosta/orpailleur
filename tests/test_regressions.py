@@ -26,8 +26,8 @@ from orpailleur.scoring import criteria
 from orpailleur.config import Config
 from orpailleur.scoring import model
 from orpailleur.sources.bassins import BassinsLayer
-from orpailleur.sources.geochimie import (GeochimieLayer, facteur_unite,
-                                          note_utile)
+from orpailleur.sources.geochimie import (MIN_STATIONS_FOND, GeochimieLayer,
+                                          facteur_unite, note_utile)
 from orpailleur.sources.geology import GeologyLayer, classify
 from orpailleur.sources.gites import OccurrenceLayer
 from orpailleur.sources.hydro import _NATURES_EXCLUES, _normalise_bdtopo, _parse_width
@@ -333,6 +333,13 @@ def cas_geochimie():
     au_fond = GeochimieLayer([Point(5_000, 20)], [20.0], ["Au fond"], fond=20.0)
     verifier(_propager_geochimie(reseau, au_fond, 300.0, 25_000.0) == {},
              "une station au fond n'ensemence pas le reseau de zeros")
+
+    # Un fond regional est une mediane : sur trois stations, ce n'est pas une
+    # statistique mais un tirage. Le controle a vu Saint-Yrieix passer de
+    # 13,2 mg/kg sur 29 stations a 5,0 -- le plancher -- sur 3, et un fond
+    # effondre rend anomal tout sediment ordinaire.
+    verifier(MIN_STATIONS_FOND >= 10,
+             f"un fond exige au moins {MIN_STATIONS_FOND} stations")
 
     # Unites. Trois versions de ce module s'y sont prises, chacune avec une
     # table de libelles ecrite de memoire : elles rejetaient tout en silence,
