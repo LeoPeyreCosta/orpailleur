@@ -64,6 +64,24 @@ class GeologyLayer:
             aires[self.classes[idx]] = aires.get(self.classes[idx], 0.0) + part.area
         return {classe: aire / total for classe, aire in aires.items()}
 
+    def distance_favorable(self, secteur, reference) -> float:
+        """Distance de `reference` au socle favorable le plus proche du secteur.
+
+        Une lithologie n'est pas une source ponctuelle dont il faudrait mesurer
+        l'eloignement : des lors qu'elle affleure quelque part en amont, le
+        ruisseau qui en descend rejoint le reseau connu a cette distance-la, et
+        non a celle du centre de gravite du secteur.
+        """
+        if self._tree is None or secteur.is_empty:
+            return 0.0
+        distances = [
+            self.polygons[int(idx)].intersection(secteur).distance(reference)
+            for idx in self._tree.query(secteur)
+            if self.classes[int(idx)] in ("source_forte", "source_moderee")
+            and not self.polygons[int(idx)].intersection(secteur).is_empty
+        ]
+        return float(min(distances)) if distances else 0.0
+
 
 class FaultLayer:
     def __init__(self, lines: list):

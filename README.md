@@ -337,6 +337,12 @@ tests/          banc d'essai synthétique hors ligne
   pas calculé** : le demi-disque en est une approximation grossière, qui
   suffit à distinguer un cours d'eau descendant du socle d'un cours d'eau
   descendant de la craie, et rien de plus.
+- La largeur du lit est **mesurée** sur le polygone de `surface_hydrographique`
+  quand il en existe un, et estimée par `classe_de_largeur` sinon. Elle n'est
+  jamais mesurée sur un plan d'eau : le polygone d'un étang est celui de
+  l'étang, pas du ruisseau qui le traverse, et la largeur alimente quatre
+  critères à la fois. Le tronçon garde donc son estimation, et reste par
+  ailleurs pénalisé comme lit stagnant.
 - Les critères de pente sont **neutres à l'échelle** : un fleuve et un ruisseau
   sont jugés chacun à son propre régime. `slope_break` note la chute *relative*
   de pente, sans bonus de raideur absolue ; `low_gradient` compare la pente

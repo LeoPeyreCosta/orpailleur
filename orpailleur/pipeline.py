@@ -143,8 +143,8 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
 
     rayon = float(cfg.get("sources.occurrences.rayon_versant_m", 2000))
     edge_classes = _edge_classes(network, formations, occurrences, rayon)
-    _greffer_contexte(network, edge_classes, formations, occurrences,
-                      bbox_to(bbox_large, geographic, projected), rayon_contexte)
+    n_contexte = _greffer_contexte(network, edge_classes, formations, occurrences,
+                                   bbox_to(bbox_large, geographic, projected), rayon_contexte)
     confluences = _confluence_positions(
         network, chains, accumulation, edge_classes,
         float(cfg.get("scoring.decay.upstream_source_m", 15000)))
@@ -195,6 +195,8 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         "occurrences": occurrences,
         "n_occurrences": len(occurrences),
         "n_occurrences_or": occurrences.nb_aurifere,
+        "n_tetes": len(network.tetes()),
+        "n_contexte": n_contexte,
         "n_surfaces_eau": len(surfaces),
         "n_troncons_acces": len(routes),
         "projected_crs": projected,
@@ -295,7 +297,14 @@ def _mesurer_largeurs(segments, chains, surfaces, accumulation):
         mesuree, nature = surfaces.mesurer(centre, perp)
         if nature:
             natures[seg.index] = nature
-        if mesuree and mesuree > 0:
+        # Un ruisseau qui traverse un etang n'est pas large de cent metres :
+        # le polygone mesure est celui du plan d'eau, pas celui du lit. Prise
+        # pour une largeur de lit, cette valeur fausse quatre criteres a la
+        # fois -- fenetre de courbure, rapport rayon/largeur, pente de regime,
+        # rapport d'encaissement -- et ecrase le troncon bien au-dela de la
+        # penalite de lit stagnant, qui est deja appliquee par ailleurs. On
+        # garde donc l'estimation par classe, et la nature avec elle.
+        if mesuree and mesuree > 0 and not surf_src.est_stagnante(nature):
             largeurs[seg.index] = mesuree
             mesures += 1
         else:
@@ -528,13 +537,19 @@ def _greffer_contexte(network, edge_classes, formations, occurrences,
             parts = formations.parts(secteur)
             fort = parts.get("source_forte", 0.0)
             favorable = fort + parts.get("source_moderee", 0.0)
-            # Distance representative de la traversee du secteur : la
-            # lithologie couvre une surface, elle n'a pas de point d'origine.
-            offset = rayon_m / 2.0
-            if fort >= SEUIL_CONTEXTE_FORT:
-                trouves["contexte_source_forte"] = (_libelle_parts(parts), offset)
-            elif favorable >= SEUIL_CONTEXTE_MODERE:
-                trouves["contexte_source_moderee"] = (_libelle_parts(parts), offset)
+            classe = ("contexte_source_forte" if fort >= SEUIL_CONTEXTE_FORT
+                      else "contexte_source_moderee" if favorable >= SEUIL_CONTEXTE_MODERE
+                      else None)
+            if classe:
+                # Distance au socle *le plus proche*, et non au centre du
+                # secteur. Une lithologie n'est pas une source ponctuelle dont
+                # il faudrait mesurer l'eloignement : des lors qu'elle affleure
+                # quelque part en amont, le ruisseau qui en descend rejoint le
+                # reseau connu a cette distance-la. Mesurer jusqu'au centre du
+                # demi-disque ajoutait dix kilometres de decroissance a un
+                # indice deja decote, et le rendait inerte.
+                trouves[classe] = (_libelle_parts(parts),
+                                   formations.distance_favorable(secteur, tete))
 
         if len(occurrences):
             for klass, libelle, distance in occurrences.dans_secteur(secteur, tete):

@@ -20,12 +20,13 @@ from shapely.geometry import LineString, Point, box, mapping
 
 from orpailleur.geo import force_2d, reproject
 from orpailleur.geom import network, segmentation
-from orpailleur.pipeline import _greffer_contexte, _secteur_amont
+from orpailleur.pipeline import _greffer_contexte, _mesurer_largeurs, _secteur_amont
 from orpailleur.scoring import criteria
 from orpailleur.config import Config
 from orpailleur.sources.geology import GeologyLayer, classify
 from orpailleur.sources.gites import OccurrenceLayer
 from orpailleur.sources.hydro import _NATURES_EXCLUES, _normalise_bdtopo, _parse_width
+from orpailleur.sources.surfaces import SurfacesEau
 
 ECHECS: list[str] = []
 
@@ -227,13 +228,57 @@ def cas_classement_lithologique():
                  + ("" if obtenu == attendu else f" (obtenu : {obtenu})"))
 
 
+class _FauxTroncon:
+    def __init__(self, index, mid_m, props):
+        self.index, self.mid_m, self.props = index, mid_m, props
+        self.chain_id, self.edge_index = 0, 0
+
+
+class _FauxBrin:
+    def __init__(self, geometry):
+        self.geometry = geometry
+
+
+def cas_largeur_des_plans_deau():
+    """La largeur d'un etang n'est pas la largeur du lit qui le traverse.
+
+    La couche des surfaces en eau porte aussi les etangs et les retenues. Le
+    polygone mesure sous un troncon qui en traverse un est celui du plan d'eau,
+    large de plusieurs dizaines de metres la ou le ruisseau en fait deux. Prise
+    pour une largeur de lit, cette valeur fausse quatre criteres a la fois --
+    fenetre de courbure, rapport rayon/largeur, pente de regime, rapport
+    d'encaissement. Sur le banc synthetique, un troncon de 7 m passait pour 128.
+    """
+    print("\nLargeur mesuree sur un plan d'eau")
+    axe = LineString([(0, 0), (1_000, 0)])
+    brins = {0: _FauxBrin(axe)}
+    props = {"classe_de_largeur": "Entre 1 et 5 mètres"}
+    troncons = [_FauxTroncon(0, 500.0, props)]
+
+    etang = box(400, -60, 600, 60)
+    surfaces = SurfacesEau([etang], ["Plan d'eau"])
+    largeurs, natures = _mesurer_largeurs(troncons, brins, surfaces, {0: 3_000.0})
+
+    verifier(largeurs[0] < 10.0,
+             f"le lit garde sa largeur estimee ({largeurs[0]:.1f} m), pas celle de l'etang")
+    verifier(natures.get(0) == "Plan d'eau",
+             "la nature stagnante reste signalee, pour que la penalite s'applique")
+
+    # Une vraie surface d'ecoulement, elle, doit bien etre mesuree.
+    riviere = SurfacesEau([box(400, -12, 600, 12)], ["Ecoulement naturel"])
+    largeurs, _ = _mesurer_largeurs(troncons, brins, riviere, {0: 3_000.0})
+    verifier(largeurs[0] > 20.0,
+             f"un lit vif, lui, est bien mesure ({largeurs[0]:.1f} m)")
+
+
 def main() -> int:
     print("=" * 64)
     print("NON-REGRESSION — pannes constatees sur donnees reelles")
     print("=" * 64)
     for cas in (cas_geometries_3d, cas_assemblage_resistant, cas_natures_conservees,
                 cas_troncons_fictifs, cas_largeurs, cas_lithologie_non_diluee,
-                cas_contexte_amont, cas_classement_lithologique):
+                cas_contexte_amont, cas_classement_lithologique,
+                cas_largeur_des_plans_deau):
         cas()
 
     print("\n" + "=" * 64)

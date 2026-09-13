@@ -367,6 +367,47 @@ PISTES_REST = [
      {"code_departement": "87,19,23", "size": "5"},
      "2577 analyses d'arsenic recensees en Haute-Vienne au dernier passage : "
      "ou sont-elles, et le geocodage permet-il de les rattacher au reseau ?"),
+
+    # -- Geochimie des sediments ------------------------------------------
+    # Le point de blocage du modele. L'inventaire BRGM recense des *gisements*,
+    # c'est-a-dire ce que l'industrie a juge exploitable : un district minier y
+    # figure exhaustivement, une riviere orpaillee par les Romains pas du tout.
+    # La disponibilite en herite, et c'est elle qui porte toute la
+    # discrimination du modele. Une teneur *mesuree* dans le sediment du lit
+    # serait la premiere donnee non circulaire : elle ne dit pas ce qu'on a
+    # cherche, elle dit ce qu'il y a. L'arsenic est le traceur classique de
+    # l'or dans le socle francais -- l'arsenopyrite accompagne les filons --
+    # et il est analyse en routine, ce que l'or n'est pas.
+    ("Hub'Eau — stations de qualite, emprise du Salat",
+     "https://hubeau.eaufrance.fr/api/v2/qualite_rivieres/station_pc",
+     {"bbox": "1.00,42.90,1.30,43.10", "size": "5"},
+     "le filtre bbox fonctionne-t-il ? sans lui, rien n'est rattachable a une "
+     "emprise de travail"),
+    ("Hub'Eau — analyses par emprise, Salat",
+     "https://hubeau.eaufrance.fr/api/v2/qualite_rivieres/analyse_pc",
+     {"bbox": "1.00,42.90,1.30,43.10", "libelle_parametre": "Arsenic", "size": "3"},
+     "meme question sur les analyses elles-memes, la ou sont les teneurs"),
+    ("Hub'Eau — analyses, quels supports",
+     "https://hubeau.eaufrance.fr/api/v2/qualite_rivieres/analyse_pc",
+     {"code_departement": "87", "libelle_parametre": "Arsenic", "size": "3",
+      "fields": "code_support,libelle_support,resultat,symbole_unite,"
+                "libelle_station,longitude,latitude,date_prelevement"},
+     "eau ou sediment ? seul le sediment porte la signature d'un placer ; "
+     "l'arsenic dissous ne dit presque rien"),
+    ("Hub'Eau — analyses sur sediment (support 6)",
+     "https://hubeau.eaufrance.fr/api/v2/qualite_rivieres/analyse_pc",
+     {"code_departement": "87", "code_support": "6", "size": "3"},
+     "6 est le code SANDRE du sediment : la couche existe-t-elle ici ?"),
+    ("Hub'Eau — l'or est-il analyse ?",
+     "https://hubeau.eaufrance.fr/api/v2/qualite_rivieres/analyse_pc",
+     {"code_departement": "87,19,23,09,30", "libelle_parametre": "Or", "size": "3"},
+     "peu probable, mais une reponse non vide dispenserait de tout traceur"),
+    ("Sandre — parametres nommes « or »",
+     "https://api.sandre.eaufrance.fr/referentiels/v1/par.json",
+     {"filter": '{"LbLongParametre":{"$like":"%or%"}}', "outputSchema": "SANDREv4",
+      "size": "5"},
+     "nomenclature officielle : sous quel libelle exact chercher l'or et "
+     "l'arsenic"),
 ]
 
 # Services de tuiles a verifier.

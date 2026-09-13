@@ -110,9 +110,15 @@ def _statistiques(segments) -> dict[str, Any]:
     deciles = [tries[min(len(tries) - 1, int(len(tries) * q))] for q in
                (0.5, 0.75, 0.9, 0.95, 0.99)]
 
+    indices: dict[str, list[float]] = {}
+    for seg in segments:
+        indices.setdefault(seg.props.get("indice_amont") or "aucun indice amont",
+                           []).append(seg.metrics.get("score", 0.0))
+
     return {
         "nb": len(notes),
         "notes": tries,
+        "indices": {k: (len(v), sum(v) / len(v)) for k, v in indices.items()},
         "deciles": deciles,
         "moyenne": sum(notes) / len(notes),
         "mediane": tries[len(tries) // 2],
@@ -154,6 +160,8 @@ def _analyser_zone(cfg, zone, dossier: Path, collecteur) -> dict[str, Any]:
         "n_occurrences": resultat.get("n_occurrences", 0),
         "n_occurrences_or": resultat.get("n_occurrences_or", 0),
         "n_formations": resultat.get("n_formations", 0),
+        "n_tetes": resultat.get("n_tetes", 0),
+        "n_contexte": resultat.get("n_contexte", 0),
         "meilleures": sorted(segments, key=lambda s: -s.metrics.get("score", 0.0))[:5],
         "journal": collecteur.drainer(),
     })
@@ -192,6 +200,8 @@ def _rendre_zone(lignes: list[str], fiche: dict[str, Any]) -> None:
         f"   9e decile {s['deciles'][2]:.3f}   95e {s['deciles'][3]:.3f}   99e {s['deciles'][4]:.3f}",
         f"  geologie sur l'emprise de contexte : {fiche['n_formations']} formation(s), "
         f"{fiche['n_occurrences']} occurrence(s) dont {fiche['n_occurrences_or']} aurifere(s)",
+        f"  amont regional greffe sur {fiche.get('n_contexte', 0)} tete(s) de reseau "
+        f"sur {fiche.get('n_tetes', 0)}",
         "",
         "  Repartition par classe de largeur :",
         f"    {'largeur':<16}{'troncons':>10}{'score moyen':>14}{'meilleur':>11}",
@@ -200,6 +210,13 @@ def _rendre_zone(lignes: list[str], fiche: dict[str, Any]) -> None:
         if cle in s["classes"]:
             nb, moy, mx = s["classes"][cle]
             lignes.append(f"    {cle:<16}{nb:>10}{moy:>14.3f}{mx:>11.3f}")
+
+    indices = sorted(s.get("indices", {}).items(), key=lambda kv: -kv[1][0])
+    if indices:
+        lignes += ["", "  Ce qui porte la disponibilite :",
+                   f"    {'indice amont':<46}{'troncons':>10}{'score moyen':>14}"]
+        for nom, (nb, moyenne) in indices[:8]:
+            lignes.append(f"    {nom[:46]:<46}{nb:>10}{moyenne:>14.3f}")
 
     lignes += ["", "  Meilleures cibles :"]
     for rang, seg in enumerate(fiche["meilleures"], 1):
