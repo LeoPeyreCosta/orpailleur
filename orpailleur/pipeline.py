@@ -26,6 +26,7 @@ from .geom import network as net_mod
 from .geom import profile as prof_mod
 from .geom import segmentation as seg_mod
 from .scoring import criteria, model
+from .sources import bassins as bassins_src
 from .sources import geochimie as geochimie_src
 from .sources import geology as geo_src
 from .sources import acces as acces_src
@@ -125,6 +126,7 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     faults = geo_src.FaultLayer([])
     occurrences = gites_src.OccurrenceLayer([], [], [])
     geochimie = geochimie_src.GeochimieLayer([], [], [])
+    bassins = bassins_src.BassinsLayer([], [])
     if with_geology:
         log.info("Acquisition de la geologie BRGM...")
         formations = geo_src.fetch_formations(cfg, bbox_contexte, projected)
@@ -136,6 +138,8 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         occurrences = gites_src.fetch(cfg, bbox_contexte, projected)
         log.info("Acquisition de la geochimie des sediments...")
         geochimie = geochimie_src.fetch(cfg, bbox_contexte, projected)
+        log.info("Acquisition des bassins versants topographiques...")
+        bassins = bassins_src.fetch(cfg, bbox_contexte, projected)
 
     log.info("Acquisition des surfaces en eau...")
     surfaces = surf_src.fetch(cfg, bbox_large, projected)
@@ -154,7 +158,9 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     rayon = float(cfg.get("sources.occurrences.rayon_versant_m", 2000))
     edge_classes = _edge_classes(network, formations, occurrences, rayon)
     n_contexte = _greffer_contexte(network, edge_classes, formations, occurrences,
-                                   bbox_to(bbox_large, geographic, projected), rayon_contexte)
+                                   bbox_to(bbox_large, geographic, projected),
+                                   rayon_contexte, bassins,
+                                   box(*bbox_to(bbox_contexte, geographic, projected)))
     confluences = _confluence_positions(
         network, chains, accumulation, edge_classes,
         float(cfg.get("scoring.decay.upstream_source_m", 15000)))
@@ -205,6 +211,7 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         "occurrences": occurrences,
         "n_occurrences": len(occurrences),
         "n_occurrences_or": occurrences.nb_aurifere,
+        "n_bassins": len(bassins),
         "n_analyses_geochimie": len(geochimie),
         "fond_geochimique": geochimie.fond,
         "n_aretes_anomalie": len(anomalies),
@@ -573,8 +580,33 @@ def _secteur_amont(edge, rayon_m: float):
     return Polygon(points)
 
 
+def _secteur_inconnu(tete, edge, rayon_m: float, bassins, emprise_contexte,
+                     fenetre_acquise):
+    """Emprise du terrain qui alimente une tete de reseau sans qu'on l'ait vu.
+
+    Quand le bassin versant est connu, c'est exactement la part de ce bassin
+    qui tombe hors de la fenetre acquise : tout ce qui est dedans, on l'a deja
+    lu arete par arete. On la borne a l'emprise de contexte, au-dela de
+    laquelle aucune geologie n'a ete telechargee.
+
+    Sans bassin versant -- service muet, ou tete posee hors de tout polygone --
+    on retombe sur le demi-disque amont, plus grossier mais toujours oriente
+    dans la bonne direction.
+    """
+    if bassins is not None and len(bassins):
+        bassin, _toponyme = bassins.contenant(tete)
+        if bassin is not None:
+            secteur = bassin.difference(fenetre_acquise)
+            if emprise_contexte is not None:
+                secteur = secteur.intersection(emprise_contexte)
+            if not secteur.is_empty and secteur.area > 0:
+                return secteur
+    return _secteur_amont(edge, rayon_m)
+
+
 def _greffer_contexte(network, edge_classes, formations, occurrences,
-                      bbox_acquise, rayon_m: float) -> int:
+                      bbox_acquise, rayon_m: float, bassins=None,
+                      emprise_contexte=None) -> int:
     """Donne aux tetes de reseau coupees par le bord de l'emprise la geologie
     du secteur d'ou elles descendent.
 
@@ -591,6 +623,7 @@ def _greffer_contexte(network, edge_classes, formations, occurrences,
         return 0
 
     minx, miny, maxx, maxy = bbox_acquise
+    fenetre_acquise = box(minx, miny, maxx, maxy)
     greffes = 0
     for index in network.tetes():
         edge = network.edges[index]
@@ -601,10 +634,11 @@ def _greffer_contexte(network, edge_classes, formations, occurrences,
         if not au_bord and largeur < _LARGEUR_NON_SOURCE_M:
             continue   # vraie source : son bassin tient deja dans le reseau
 
-        secteur = _secteur_amont(edge, rayon_m)
-        if secteur is None:
-            continue
         tete = Point(x, y)
+        secteur = _secteur_inconnu(tete, edge, rayon_m, bassins,
+                                   emprise_contexte, fenetre_acquise)
+        if secteur is None or secteur.is_empty:
+            continue
         trouves: dict[str, tuple[str, float]] = {}
 
         if len(formations):

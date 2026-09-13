@@ -79,6 +79,25 @@ sources:
                              # cible de bordure est souvent hors fenetre
     natures_exclues: ["Escalier", "Bac ou liaison maritime"]
 
+  # Bassins versants topographiques. Sert a une seule chose : savoir de quel
+  # terrain descend un cours d'eau qui entre dans la fenetre deja forme. Une
+  # tete de reseau posee sur le bord de l'emprise acquise n'est pas une source
+  # mais une coupure, et la version precedente devinait son bassin dans un
+  # demi-disque -- pis-aller qui deborde sur les bassins voisins et en manque
+  # des morceaux. Le polygone donne l'emprise reelle.
+  #
+  # La couche ne porte aucun champ de surface : on a la geometrie, l'aire se
+  # calcule. Elle est a l'echelle de la zone hydrographique BD Carthage,
+  # quatre polygones sur une emprise de travail -- trop grossier pour un
+  # bassin par troncon, exactement la bonne echelle pour une tete coupee.
+  bassins_versants:
+    actif: true
+    url: "https://data.geopf.fr/wfs/ows"
+    typename: "BDTOPO_V3:bassin_versant_topographique"
+    version: "2.0.0"
+    page_size: 500
+    max_features: 2000
+
   # Geochimie des sediments de lit. C'est la seule source du modele qui
   # *mesure* au lieu de deduire : une teneur relevee dans le lit ne dit pas ce
   # qu'on a cherche, elle dit ce qu'il y a. Tous les autres indices de

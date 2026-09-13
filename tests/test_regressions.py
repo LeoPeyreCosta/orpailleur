@@ -25,6 +25,7 @@ from orpailleur.pipeline import (_greffer_contexte, _mesurer_largeurs,
 from orpailleur.scoring import criteria
 from orpailleur.config import Config
 from orpailleur.scoring import model
+from orpailleur.sources.bassins import BassinsLayer
 from orpailleur.sources.geochimie import GeochimieLayer
 from orpailleur.sources.geology import GeologyLayer, classify
 from orpailleur.sources.gites import OccurrenceLayer
@@ -333,6 +334,40 @@ def cas_critere_absent_nest_pas_nul():
              "une anomalie mesuree *nulle*, elle, fait bien baisser la disponibilite")
 
 
+def cas_bassin_reel_plutot_que_demi_disque():
+    """Le bassin versant reel remplace le demi-disque devine.
+
+    Une tete posee sur le bord de l'emprise draine un terrain qu'on n'a pas
+    acquis. Le demi-disque amont l'approchait : il deborde sur les bassins
+    voisins et en manque des morceaux. Le polygone de bassin versant donne
+    l'emprise exacte, dont on retranche la fenetre deja lue arete par arete.
+    """
+    print("\nBassin versant reel contre demi-disque")
+    fenetre = (0.0, 0.0, 10_000.0, 10_000.0)
+    traits = [{"geometry": LineString([(0, 500), (3_000, 500)]), "properties": {}}]
+    reseau = network.build(traits, snap_m=2.0)
+
+    # Socle place a l'est-sud-est de la tete : hors du demi-disque amont, qui
+    # s'ouvre vers l'ouest, mais bien a l'interieur du bassin versant.
+    socle = box(500, -3_000, 3_000, -500)
+    formations = GeologyLayer([socle], ["micaschistes"], ["source_moderee"])
+    vide = OccurrenceLayer([], [], [])
+    contexte = box(-40_000, -40_000, 40_000, 40_000)
+
+    sans = {0: []}
+    _greffer_contexte(reseau, sans, formations, vide, fenetre, 20_000.0,
+                      BassinsLayer([], []), contexte)
+    verifier(sans[0] == [],
+             "le demi-disque amont ne voit pas ce socle : il regarde a l'ouest")
+
+    bassins = BassinsLayer([box(-2_000, -3_000, 3_000, 3_000)], ["Bassin temoin"])
+    avec = {0: []}
+    greffes = _greffer_contexte(reseau, avec, formations, vide, fenetre, 20_000.0,
+                                bassins, contexte)
+    verifier(greffes == 1 and any(e[0] == "contexte_source_moderee" for e in avec[0]),
+             "le bassin versant reel, lui, le trouve")
+
+
 def main() -> int:
     print("=" * 64)
     print("NON-REGRESSION — pannes constatees sur donnees reelles")
@@ -341,7 +376,8 @@ def main() -> int:
                 cas_troncons_fictifs, cas_largeurs, cas_lithologie_non_diluee,
                 cas_contexte_amont, cas_classement_lithologique,
                 cas_largeur_des_plans_deau, cas_geochimie,
-                cas_critere_absent_nest_pas_nul):
+                cas_critere_absent_nest_pas_nul,
+                cas_bassin_reel_plutot_que_demi_disque):
         cas()
 
     print("\n" + "=" * 64)

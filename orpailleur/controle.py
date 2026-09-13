@@ -160,6 +160,7 @@ def _analyser_zone(cfg, zone, dossier: Path, collecteur) -> dict[str, Any]:
         "n_occurrences": resultat.get("n_occurrences", 0),
         "n_occurrences_or": resultat.get("n_occurrences_or", 0),
         "n_formations": resultat.get("n_formations", 0),
+        "n_bassins": resultat.get("n_bassins", 0),
         "n_analyses_geochimie": resultat.get("n_analyses_geochimie", 0),
         "fond_geochimique": resultat.get("fond_geochimique"),
         "n_aretes_anomalie": resultat.get("n_aretes_anomalie", 0),
@@ -204,7 +205,8 @@ def _rendre_zone(lignes: list[str], fiche: dict[str, Any]) -> None:
         f"  geologie sur l'emprise de contexte : {fiche['n_formations']} formation(s), "
         f"{fiche['n_occurrences']} occurrence(s) dont {fiche['n_occurrences_or']} aurifere(s)",
         f"  amont regional greffe sur {fiche.get('n_contexte', 0)} tete(s) de reseau "
-        f"sur {fiche.get('n_tetes', 0)}",
+        f"sur {fiche.get('n_tetes', 0)}"
+        f"  ({fiche.get('n_bassins', 0)} bassin(s) versant(s) disponible(s))",
         f"  geochimie : {fiche.get('n_analyses_geochimie', 0)} station(s) d'analyse, "
         f"fond {('%.1f mg/kg' % fiche['fond_geochimique']) if fiche.get('fond_geochimique') else 'inconnu'}"
         f", {fiche.get('n_aretes_anomalie', 0)} troncon(s) renseigne(s)",

@@ -200,9 +200,17 @@ utilise l'ordre de Strahler comme substitut de la surface de bassin dans la
 correction de dilution. Ce serait un contrôle indépendant de mon estimation par
 le chevelu cumulé.
 
-### 6. IGN BD TOPO — `bassin_versant_topographique` — **priorité la plus haute**
+### 6. IGN BD TOPO — `bassin_versant_topographique` — **intégrée**
 
-*Trouvée le 13/09/2026. Non encore sondée.*
+*Trouvée puis sondée le 13/09/2026. Répond en WFS 2.0, `lon,lat`, JSON.*
+
+Le sondage a corrigé deux attentes. La couche **ne porte aucun champ de
+surface** — sans importance, on a la géométrie, donc l'aire se calcule. Et elle
+est à l'échelle de la **zone hydrographique BD Carthage** (code `P628`) :
+quatre polygones sur une emprise de travail. Trop grossier pour donner un
+bassin par tronçon — la surface drainée reste estimée par la loi de Hack — mais
+exactement la bonne échelle pour une tête de réseau coupée, qui est l'usage
+décisif. Le demi-disque amont reste en repli si le service est muet.
 
 `BDTOPO_V3:bassin_versant_topographique`, thème HYDROGRAPHIE, édition du
 15/03/2026, sur `data.geopf.fr` — **le service, le format et le mode d'accès

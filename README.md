@@ -362,15 +362,20 @@ tests/          banc d'essai synthétique hors ligne
   légères, là où le réseau coûte cher. Une tête de réseau posée sur le bord de
   l'emprise acquise n'est pas une source mais une **coupure** — le point où un
   bassin qu'on n'a pas acquis se déverse dans le réseau connu. Le modèle lui
-  attribue la géologie du demi-disque amont dont elle descend
-  (`segmentation.rayon_contexte_m`), avec une décote, et la nomme
-  « amont régional » dans la fiche des cibles. Sans cela, le Salat — qui entre
+  attribue la géologie du terrain qui l'alimente, avec une décote, et la nomme
+  « amont régional » dans la fiche des cibles. Ce terrain est le **bassin
+  versant topographique** de la BD TOPO, dont on retranche la fenêtre déjà lue
+  arête par arête ; à défaut — service muet, ou tête posée hors de tout
+  polygone — on retombe sur un demi-disque amont
+  (`segmentation.rayon_contexte_m`), plus grossier mais orienté dans la bonne
+  direction. Sans cela, le Salat — qui entre
   dans n'importe quelle fenêtre en drainant déjà des centaines de km² de socle
   pyrénéen — était jugé sur les six derniers kilomètres de son bassin, donc
-  déclaré stérile faute d'avoir été regardé. **Le bassin réel n'est toujours
-  pas calculé** : le demi-disque en est une approximation grossière, qui
-  suffit à distinguer un cours d'eau descendant du socle d'un cours d'eau
-  descendant de la craie, et rien de plus.
+  déclaré stérile faute d'avoir été regardé. Ces bassins sont à l'échelle de la
+  zone hydrographique BD Carthage — quelques polygones sur une emprise de
+  travail : trop grossier pour donner un bassin par tronçon, ce que le modèle
+  continue d'estimer par la loi de Hack, mais exactement la bonne échelle pour
+  une tête de réseau coupée.
 - La largeur du lit est **mesurée** sur le polygone de `surface_hydrographique`
   quand il en existe un, et estimée par `classe_de_largeur` sinon. Elle n'est
   jamais mesurée sur un plan d'eau : le polygone d'un étang est celui de
