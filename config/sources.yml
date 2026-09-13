@@ -199,6 +199,21 @@ lithology:
        "paragneiss", "orthogneiss", "serpentinite", "metavolcan", "rhyolite",
        "tuf", "quartzite", "ampelite", "phyllade"]
 
+  # Familles lithologiques publiees par LITHO_1M_SIMPLIFIEE dans un champ a
+  # part : « Granites | Roches Magmatiques | 8 », « Gneiss | Roches
+  # Metamorphiques | 10 ». C'est une donnee structuree, plus sure qu'un nom de
+  # roche a reconnaitre, et elle rattrape tout encaissant dont le nom ne
+  # figure pas dans la liste ci-dessus.
+  #
+  # Les roches metamorphiques seules y figurent, et c'est deliberé. Le
+  # metamorphisme est l'encaissant classique de l'or francais. Les roches
+  # magmatiques, non : les granites portent des filons et sont deja nommes
+  # plus haut, mais les basaltes et trachytes du Massif central sont
+  # magmatiques et steriles. Les ranger d'office en encaissant favorable
+  # fabriquerait des cibles dans toute l'Auvergne.
+  familles_socle:
+    ["roches metamorphiques", "roches métamorphiques"]
+
   # Materiau de placer : c'est la que l'or se trouve piege.
   placer_host:
     ["alluvion", "alluvions", "terrasse", "colluvion", "fluviatile", "graviers",

@@ -114,6 +114,11 @@ def classify(description: str, litho_cfg: dict) -> str:
         return "placer"
     if any(kw in text for kw in primary.get("moderate", [])):
         return "source_moderee"
+    # Rattrapage par la famille lithologique, que la couche publie dans un
+    # champ a part. Un encaissant dont le nom de roche n'est pas dans la liste
+    # ci-dessus reste reconnu comme socle.
+    if any(f in text for f in litho_cfg.get("familles_socle", [])):
+        return "source_moderee"
     if any(kw in text for kw in litho_cfg.get("unfavourable", [])):
         return "defavorable"
     return "neutre"

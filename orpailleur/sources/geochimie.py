@@ -40,53 +40,75 @@ log = logging.getLogger(__name__)
 # pas : voir l'en-tete du module.
 SUPPORT_SEDIMENT = "6"
 
-# Conversion des unites vers le mg/kg. Deux pieges distincts, et la premiere
-# version du module tombait dans les deux.
+# Conversion des unites vers le mg/kg.
 #
-# Le premier est de melanger des masses par masse a des masses par volume : une
-# teneur de sediment et une concentration dans l'eau ne se comparent pas, et
-# les additionner fabriquerait des anomalies de trois ordres de grandeur. Toute
-# unite dont le denominateur est un volume est donc rejetee.
+# Deux pieges de fond. Melanger des masses par masse a des masses par volume
+# compare une teneur de sediment a une concentration dans l'eau ; melanger des
+# mg/kg a des µg/kg est la meme erreur d'un facteur mille, en plus discrete.
 #
-# Le second est de melanger des mg/kg a des µg/kg, ce qui est la meme erreur
-# d'un facteur mille, en plus discret. On convertit au lieu d'accepter.
+# Mais le piege pratique etait ailleurs, et trois versions de ce module s'y
+# sont prises. Une table de libelles ecrite de memoire rejette tout en silence
+# des que la forme reelle differe d'un caractere. Les formes que Hub'Eau
+# renvoie sont « mg/(kg MS) », « mg(As)/kg » et « µg/(kg MS) » : l'element
+# dose figure entre parentheses au numerateur, et le conditionnement entre
+# parentheses au denominateur. Aucune n'etait prevue.
 #
-# Reste que le catalogue des libelles n'est pas connu a l'avance. Une liste
-# blanche ecrite de memoire rejette tout en silence des qu'un suffixe inattendu
-# apparait -- « mg/kg MS », matiere seche, est le cas courant. On normalise
-# donc le libelle avant de le chercher, et tout rejet est nomme dans le
-# journal au lieu d'etre tu.
-FACTEURS_VERS_MG_PAR_KG = {
-    "mg/kg": 1.0, "mg.kg-1": 1.0, "mg/(kg)": 1.0, "ppm": 1.0, "mg/kg ms": 1.0,
-    "ug/kg": 0.001, "µg/kg": 0.001, "ug.kg-1": 0.001, "µg.kg-1": 0.001, "ppb": 0.001,
-    "g/kg": 1000.0, "g.kg-1": 1000.0, "%": 10000.0,
-}
+# On analyse donc l'unite au lieu de la reconnaitre : les parentheses ne sont
+# que de la ponctuation, on cherche un mot de masse de chaque cote de la barre.
+_MASSE_EN_MG = {"ng": 1e-6, "µg": 1e-3, "ug": 1e-3, "mcg": 1e-3,
+                "mg": 1.0, "g": 1e3, "kg": 1e6}
+_MASSE_EN_KG = {"mg": 1e-6, "g": 1e-3, "kg": 1.0, "t": 1e3}
+_VOLUMES = ("l", "ml", "cl", "dl", "dm3", "cm3", "m3")
 
-# Suffixes de conditionnement, sans effet sur la grandeur : matiere seche,
-# poids sec, fraction granulometrique.
-_SUFFIXES_UNITE = (" ms", " m.s.", " matiere seche", " matière sèche",
-                   " poids sec", " ps", " sec")
+# Unites sans dimension explicite, courantes en geochimie.
+_SANS_DIMENSION = {"ppm": 1.0, "ppb": 0.001, "ppt": 1e-6, "%": 1e4, "g/100g": 1e4}
+
+
+def _mots(texte: str) -> list[str]:
+    """Decoupe une unite en mots, les parentheses valant separateur."""
+    for caractere in "()[]{}.,":
+        texte = texte.replace(caractere, " ")
+    return [m for m in texte.split() if m]
 
 
 def facteur_unite(brut: str | None) -> float | None:
     """Facteur de conversion vers le mg/kg, ou None si l'unite ne convient pas.
 
-    Renvoie 1.0 pour une unite absente : le support 6 garantit deja un
-    sediment, et refuser une analyse au seul motif que son libelle d'unite est
-    vide reviendrait a perdre de la donnee bonne.
+    Une unite absente vaut 1.0 : le support 6 garantit deja un sediment, et
+    ecarter une analyse au seul motif que son libelle est vide ferait perdre
+    de la donnee bonne.
     """
     texte = (brut or "").strip().lower()
     if not texte:
         return 1.0
-    # Masse par volume : ce n'est pas du sediment, quel que soit le support
-    # declare.
-    if "/l" in texte or ".l-1" in texte or "/dm3" in texte or "/m3" in texte:
+    if texte in _SANS_DIMENSION:
+        return _SANS_DIMENSION[texte]
+
+    numerateur, _, denominateur = texte.partition("/")
+    mots_num = _mots(numerateur)
+    # Sans barre de fraction, un mot suffixe « -1 » porte le denominateur :
+    # « mg.kg-1 » se lit comme « mg/kg ».
+    if not denominateur:
+        inverses = [m for m in mots_num if m.endswith("-1")]
+        mots_num = [m for m in mots_num if not m.endswith("-1")]
+        mots_den = [m[:-2] for m in inverses]
+    else:
+        mots_den = _mots(denominateur)
+
+    # Une masse par volume ne decrit pas un sediment, quel que soit le support
+    # declare par le service.
+    if any(mot in _VOLUMES for mot in mots_den):
         return None
-    for suffixe in _SUFFIXES_UNITE:
-        if texte.endswith(suffixe):
-            texte = texte[: -len(suffixe)].strip()
-            break
-    return FACTEURS_VERS_MG_PAR_KG.get(texte)
+
+    masse_num = next((_MASSE_EN_MG[m] for m in mots_num if m in _MASSE_EN_MG), None)
+    if masse_num is None:
+        return None
+    # Denominateur implicite : le kilogramme, seule masse de reference pour un
+    # sediment.
+    masse_den = next((_MASSE_EN_KG[m] for m in mots_den if m in _MASSE_EN_KG), 1.0)
+    if masse_den <= 0:
+        return None
+    return masse_num / masse_den
 
 
 # Rapport au fond qui sature la note d'anomalie. Dix fois le fond regional est

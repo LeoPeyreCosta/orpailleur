@@ -21,6 +21,7 @@ annoncés sont souvent faux.
 | **IGN BD TOPO** `troncon_de_route` | accessibilité : distance à la voie la plus proche | WFS 2.0, JSON |
 | **OpenStreetMap Overpass** | repli hydrographique | API POST |
 | **Hub'Eau `analyse_pc`, support 6** | **arsenic mesuré dans le sédiment de lit** | API REST, `bbox` + `fields` |
+| **IGN `bassin_versant_topographique`** | bassin réel d'une tête de réseau coupée | WFS 2.0, JSON |
 
 ---
 
@@ -109,6 +110,37 @@ en clair (`Au`, `Sb`, `Ti`, `As`). Faute de pouvoir distinguer un gîte filonien
 d'un travail alluvionnaire par ce champ, la validation se rabat sur la distance
 au lit. La sonde tente désormais un décodage par `GetFeatureInfo` du WMS, qui
 applique parfois ses propres modèles de mise en forme.
+
+### 1 quater. Ce que le millionième dit vraiment (sondé le 14/09/2026)
+
+La sonde imprime désormais, zone par zone, les descriptions publiées par
+`LITHO_1M_SIMPLIFIEE` et la classe que chacune reçoit. Deux enseignements, dont
+un qui contredit l'hypothèse que j'avais formée.
+
+**Le vocabulaire fonctionne.** « Granites », « Schistes et grès », « Gneiss »
+sont bien rangés en encaissant favorable ; « Craie », « Argiles »,
+« Calcaires, marnes et gypse » en défavorable. J'avais supposé un mot manquant
+dans la liste : c'est faux.
+
+**La résolution, elle, ne suit pas.** Le Gardon d'Anduze draine le socle des
+Cévennes, et sur son emprise la carte au millionième ne publie que trois
+polygones : « Grès » et « Calcaires, marnes et gypse », tous sédimentaires.
+Ce n'est pas une erreur de classement, c'est la carte qui lisse la limite du
+socle à cette échelle. Symétriquement, Saint-Yrieix est couvert par **un seul
+polygone** « Gneiss » : ses 633 tronçons reçoivent donc tous un indice
+lithologique, et c'est là toute son avance dans le verdict — un artefact
+d'échelle, pas une différence géologique.
+
+C'est la justification la plus solide qu'on ait de reprendre la carte au
+1/50 000 (voir « Écartées »). Aucun réglage ne compensera trois polygones là
+où il en faudrait des centaines.
+
+**Correction apportée** : la couche publie la famille lithologique dans un
+champ à part (« Gneiss | Roches Métamorphiques | 10 »). Le classement l'utilise
+désormais en rattrapage, ce qui reconnaît tout encaissant métamorphique dont le
+nom de roche n'est pas dans la liste. Les roches *magmatiques* en sont
+délibérément exclues : les granites portent des filons et sont déjà nommés,
+mais les basaltes et trachytes du Massif central sont magmatiques et stériles.
 
 ### 1 ter. Le biais d'inventaire, mesuré
 
