@@ -20,9 +20,12 @@ from shapely.geometry import LineString, Point, box, mapping
 
 from orpailleur.geo import force_2d, reproject
 from orpailleur.geom import network, segmentation
-from orpailleur.pipeline import _greffer_contexte, _mesurer_largeurs, _secteur_amont
+from orpailleur.pipeline import (_greffer_contexte, _mesurer_largeurs,
+                                 _propager_geochimie, _secteur_amont)
 from orpailleur.scoring import criteria
 from orpailleur.config import Config
+from orpailleur.scoring import model
+from orpailleur.sources.geochimie import GeochimieLayer
 from orpailleur.sources.geology import GeologyLayer, classify
 from orpailleur.sources.gites import OccurrenceLayer
 from orpailleur.sources.hydro import _NATURES_EXCLUES, _normalise_bdtopo, _parse_width
@@ -271,6 +274,65 @@ def cas_largeur_des_plans_deau():
              f"un lit vif, lui, est bien mesure ({largeurs[0]:.1f} m)")
 
 
+def cas_geochimie():
+    """Une analyse de sediment renseigne l'amont autant que l'aval.
+
+    Ce n'est pas une commodite : c'est la lecture meme d'une campagne de
+    sediments de ruisseau. Ce qu'une station mesure a ete erode quelque part en
+    amont d'elle, et ce meme materiau continue vers l'aval en se diluant. Les
+    stations etant clairsemees -- une dizaine sur une emprise de travail --,
+    s'en tenir a l'amont laisserait le critere muet presque partout.
+    """
+    print("\nGeochimie des sediments")
+    couche = GeochimieLayer([], [], [], fond=20.0)
+    verifier(couche.anomalie(20.0) == 0.0, "une teneur au fond regional n'est pas une anomalie")
+    verifier(0.29 < couche.anomalie(40.0) < 0.31, "le double du fond vaut environ 0,30")
+    verifier(couche.anomalie(200.0) == 1.0, "dix fois le fond sature la note")
+
+    # Cinq aretes de 2 km alignees, ecoulement vers l'est. Prelevement au milieu.
+    traits = [{"geometry": LineString([(i * 2_000, 0), ((i + 1) * 2_000, 0)]),
+               "properties": {}} for i in range(5)]
+    reseau = network.build(traits, snap_m=2.0)
+    couche = GeochimieLayer([Point(5_000, 20)], [200.0], ["Ruisseau temoin"], fond=20.0)
+
+    anomalies = _propager_geochimie(reseau, couche, 300.0, 25_000.0)
+    verifier(anomalies.get(2) is not None and anomalies[2][0] == 1.0,
+             "l'arete du prelevement porte la note pleine")
+    verifier(anomalies.get(0) is not None and anomalies.get(4) is not None,
+             "l'amont et l'aval sont tous deux renseignes")
+    verifier(anomalies[0][0] < 1.0 and anomalies[4][0] < 1.0,
+             "et attenues par la distance")
+    verifier(anomalies[2][1] == "Ruisseau temoin",
+             "la station qui porte la note est nommee")
+
+    # Un prelevement hors de portee du reseau ne doit pas etre rattache.
+    loin = GeochimieLayer([Point(5_000, 4_000)], [200.0], ["Ailleurs"], fond=20.0)
+    verifier(_propager_geochimie(reseau, loin, 300.0, 25_000.0) == {},
+             "un prelevement a 4 km du lit n'est rattache a aucun cours d'eau")
+
+
+def cas_critere_absent_nest_pas_nul():
+    """Un critere sans donnee doit rester inconnu, jamais valoir zero.
+
+    C'est la meme erreur que celle commise sur les bassins amont tronques :
+    l'absence de prelevement n'est pas l'absence d'arsenic, et la compter pour
+    nulle reviendrait a declarer sterile ce qu'on n'a pas echantillonne. Les
+    stations etant clairsemees, la faute porterait sur la plupart des troncons.
+    """
+    print("\nUn critere sans donnee reste inconnu")
+    poids = {"slope_break": 0.16, "upstream_source": 0.12,
+             "anomalie_geochimique": 0.12, "fault_proximity": 0.03}
+
+    sans = model.facteurs({"slope_break": 0.5, "upstream_source": 0.4}, poids)
+    verifier(abs(sans["disponibilite"] - 0.4) < 1e-6,
+             "sans geochimie, la disponibilite vaut la source amont seule")
+
+    nulle = model.facteurs(
+        {"slope_break": 0.5, "upstream_source": 0.4, "anomalie_geochimique": 0.0}, poids)
+    verifier(nulle["disponibilite"] < sans["disponibilite"],
+             "une anomalie mesuree *nulle*, elle, fait bien baisser la disponibilite")
+
+
 def main() -> int:
     print("=" * 64)
     print("NON-REGRESSION — pannes constatees sur donnees reelles")
@@ -278,7 +340,8 @@ def main() -> int:
     for cas in (cas_geometries_3d, cas_assemblage_resistant, cas_natures_conservees,
                 cas_troncons_fictifs, cas_largeurs, cas_lithologie_non_diluee,
                 cas_contexte_amont, cas_classement_lithologique,
-                cas_largeur_des_plans_deau):
+                cas_largeur_des_plans_deau, cas_geochimie,
+                cas_critere_absent_nest_pas_nul):
         cas()
 
     print("\n" + "=" * 64)

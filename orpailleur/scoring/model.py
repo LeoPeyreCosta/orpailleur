@@ -18,6 +18,7 @@ CRITERIA = (
     "placer_host",
     "fault_proximity",
     "confinement",
+    "anomalie_geochimique",
 )
 
 LABELS = {
@@ -31,6 +32,7 @@ LABELS = {
     "placer_host": "Materiau de placer",
     "fault_proximity": "Accident tectonique",
     "confinement": "Vallee encaissee",
+    "anomalie_geochimique": "Anomalie geochimique amont",
 }
 
 
@@ -38,7 +40,12 @@ LABELS = {
 # etre additionnes. DISPONIBILITE demande "de l'or peut-il arriver ici ?",
 # PIEGEAGE demande "s'en depose-t-il ici ?". La premiere est une condition
 # necessaire : le plus beau piege du monde ne retient rien si rien ne passe.
-DISPONIBILITE = ("upstream_source", "fault_proximity")
+# `anomalie_geochimique` est le seul de ces trois criteres a *mesurer* plutot
+# qu'a deduire : une teneur relevee dans le sediment du lit ne dit pas ce qu'on
+# a cherche, elle dit ce qu'il y a. Les deux autres heritent du biais de
+# l'inventaire des gites, qui recense les gisements exploites en roche et
+# ignore les placers. Il vaut donc autant a lui seul que la source primaire.
+DISPONIBILITE = ("upstream_source", "anomalie_geochimique", "fault_proximity")
 PIEGEAGE = ("slope_break", "stream_power_drop", "meander_inner_bend",
             "confluence", "width_expansion", "low_gradient",
             "confinement", "placer_host")

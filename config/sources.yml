@@ -79,6 +79,33 @@ sources:
                              # cible de bordure est souvent hors fenetre
     natures_exclues: ["Escalier", "Bac ou liaison maritime"]
 
+  # Geochimie des sediments de lit. C'est la seule source du modele qui
+  # *mesure* au lieu de deduire : une teneur relevee dans le lit ne dit pas ce
+  # qu'on a cherche, elle dit ce qu'il y a. Tous les autres indices de
+  # disponibilite heritent du biais de l'inventaire des gites, qui recense les
+  # gisements exploites en roche et ignore les placers -- vingt gites auriferes
+  # sur le district filonien de Saint-Yrieix, un seul sur le Salat.
+  #
+  # L'or lui-meme n'est pas analyse en routine (une requete « Or » sur Hub'Eau
+  # renvoie zero enregistrement). L'arsenic l'est, et c'est le traceur
+  # classique des mineralisations aurifers du socle francais : l'arsenopyrite
+  # accompagne l'or dans les filons hercyniens.
+  #
+  # Le support est decisif. L'arsenic *dissous* (support 3) depend du pH, du
+  # debit et de la saison ; l'arsenic du *sediment* (support 6) est la
+  # signature du bassin qui l'a produit. Le module n'interroge que le second.
+  geochimie:
+    actif: true
+    url: "https://hubeau.eaufrance.fr/api/v2/qualite_rivieres/analyse_pc"
+    parametre: "Arsenic"
+    page_size: 5000
+    max_analyses: 20000
+    timeout_s: 30
+    # Un prelevement se fait depuis une berge, rarement sur l'axe leve par la
+    # BD TOPO. Au-dela, on ne peut plus dire de quel cours d'eau l'echantillon
+    # provient, et le rattacher au hasard serait pire que de l'ignorer.
+    rayon_rattachement_m: 300
+
   elevation:
     provider: ign_elevation_api
     # Service ALTIMETRIQUE PONCTUEL. Ne pas confondre avec elevationLine.json,
@@ -177,9 +204,10 @@ scoring:
     confluence: 0.12           # proximite aval d'une confluence
     width_expansion: 0.08      # elargissement apres etranglement
     low_gradient: 0.05         # pente locale faible en valeur absolue
-    upstream_source: 0.15      # source primaire aurifere en amont
+    upstream_source: 0.12      # source primaire aurifere en amont, deduite
+    anomalie_geochimique: 0.12 # arsenic mesure dans le sediment du lit
     placer_host: 0.06          # le lit repose sur des alluvions
-    fault_proximity: 0.04      # proximite d'un accident tectonique
+    fault_proximity: 0.03      # proximite d'un accident tectonique
 
   # Distances caracteristiques (m) des decroissances exponentielles.
   decay:

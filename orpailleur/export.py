@@ -22,6 +22,8 @@ def segments_to_features(segments, projected_crs: str, geographic_crs: str = "EP
             "brin": seg.chain_id,
             "nom": seg.props.get("nom") or "cours d'eau sans nom",
             "source_donnees": seg.props.get("source"),
+            "anomalie_station": seg.props.get("anomalie_station"),
+            "anomalie_km": seg.props.get("anomalie_km"),
             "indice_amont": seg.props.get("indice_amont"),
             "indice_amont_detail": seg.props.get("indice_amont_detail"),
             "indice_amont_km": seg.props.get("indice_amont_km"),

@@ -17,6 +17,15 @@ def _decay(distance_m: float | None, scale_m: float) -> float:
     return math.exp(-distance_m / scale_m)
 
 
+def attenuation(distance_m: float | None, portee_m: float) -> float:
+    """Decroissance exponentielle bornee : 1 au contact, ~0.37 a la portee.
+
+    Exposee pour que les etapes du pipeline qui propagent un indice le long du
+    reseau attenuent exactement comme les criteres, et non a leur facon.
+    """
+    return _decay(distance_m, portee_m)
+
+
 def confluence_score(distance_m: float | None, tributary_ratio: float, scale_m: float,
                      affluent_aurifere: bool | None = None) -> float:
     """Proximite en aval d'une confluence.

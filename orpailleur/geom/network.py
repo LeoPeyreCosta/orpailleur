@@ -185,6 +185,33 @@ class Network:
                         queue.append((up, new_dist))
 
 
+    def walk_downstream(self, edge_index: int, max_distance_m: float) -> Iterable[tuple[int, float]]:
+        """Parcourt l'aval en largeur, en rendant (arete, distance cumulee).
+
+        Symetrique de walk_upstream. Sert a la geochimie : un prelevement
+        renseigne les deux sens. Ce qu'il mesure vient de l'amont, et continue
+        vers l'aval.
+        """
+        start = self.edges[edge_index]
+        queue: deque[tuple[int, float]] = deque()
+        for aval in self.out_edges.get(start.node_to, []):
+            queue.append((aval, 0.0))
+        visited = {edge_index}
+
+        while queue:
+            idx, dist = queue.popleft()
+            if idx in visited or dist > max_distance_m:
+                continue
+            visited.add(idx)
+            edge = self.edges[idx]
+            yield idx, dist
+            new_dist = dist + edge.length
+            if new_dist <= max_distance_m:
+                for aval in self.out_edges.get(edge.node_to, []):
+                    if aval not in visited:
+                        queue.append((aval, new_dist))
+
+
 def node(features: list[dict[str, Any]], tolerance_m: float = 2.0) -> list[dict[str, Any]]:
     """Decoupe les lignes la ou une autre ligne vient s'y raccorder.
 

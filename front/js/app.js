@@ -164,7 +164,7 @@ function styleTroncon(score, largeur) {
 /* Doit refleter exactement orpailleur/scoring/model.py : si les deux
  * divergent, les curseurs afficheraient un classement que le pipeline ne
  * produirait jamais. */
-const DISPONIBILITE = ['upstream_source', 'fault_proximity'];
+const DISPONIBILITE = ['upstream_source', 'anomalie_geochimique', 'fault_proximity'];
 const PLANCHER_SANS_SOURCE = 0.12;
 const DISPONIBILITE_INCONNUE = 0.55;
 const PENALITE_LIT_STAGNANT = 0.15;
@@ -270,6 +270,9 @@ function contenuPopup(props) {
           l'or y est enfoui sous les fines. Score fortement minoré.</p>` : ''}
       <p class="popup__rive">Rive à prospecter : <b>${props.intrados}</b>${
         props.acces_m != null ? ` — accès à ${props.acces_m} m` : ''}</p>
+      ${props.anomalie_station ? `<p class="popup__indice">
+          Arsenic dans le sediment : <b>${props.anomalie_station}</b>${props.anomalie_km != null ? ` — ${props.anomalie_km} km` : ''}
+        </p>` : ''}
       ${props.indice_amont ? `<p class="popup__indice">
           Indice en amont : <b>${props.indice_amont}</b>${props.indice_amont_km != null ? ` — ${props.indice_amont_km} km` : ''}
           ${props.indice_amont_detail ? `<br><span class="popup__detail">${props.indice_amont_detail}</span>` : ''}

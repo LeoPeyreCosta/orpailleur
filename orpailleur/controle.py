@@ -160,6 +160,9 @@ def _analyser_zone(cfg, zone, dossier: Path, collecteur) -> dict[str, Any]:
         "n_occurrences": resultat.get("n_occurrences", 0),
         "n_occurrences_or": resultat.get("n_occurrences_or", 0),
         "n_formations": resultat.get("n_formations", 0),
+        "n_analyses_geochimie": resultat.get("n_analyses_geochimie", 0),
+        "fond_geochimique": resultat.get("fond_geochimique"),
+        "n_aretes_anomalie": resultat.get("n_aretes_anomalie", 0),
         "n_tetes": resultat.get("n_tetes", 0),
         "n_contexte": resultat.get("n_contexte", 0),
         "meilleures": sorted(segments, key=lambda s: -s.metrics.get("score", 0.0))[:5],
@@ -202,6 +205,9 @@ def _rendre_zone(lignes: list[str], fiche: dict[str, Any]) -> None:
         f"{fiche['n_occurrences']} occurrence(s) dont {fiche['n_occurrences_or']} aurifere(s)",
         f"  amont regional greffe sur {fiche.get('n_contexte', 0)} tete(s) de reseau "
         f"sur {fiche.get('n_tetes', 0)}",
+        f"  geochimie : {fiche.get('n_analyses_geochimie', 0)} station(s) d'analyse, "
+        f"fond {('%.1f mg/kg' % fiche['fond_geochimique']) if fiche.get('fond_geochimique') else 'inconnu'}"
+        f", {fiche.get('n_aretes_anomalie', 0)} troncon(s) renseigne(s)",
         "",
         "  Repartition par classe de largeur :",
         f"    {'largeur':<16}{'troncons':>10}{'score moyen':>14}{'meilleur':>11}",

@@ -17,6 +17,7 @@ import math
 from typing import Any
 
 from shapely.geometry import Point, Polygon, box
+from shapely.strtree import STRtree
 
 from .geo import bbox_elargie, bbox_to, feature, reproject
 from .geom import confinement as conf_mod
@@ -25,6 +26,7 @@ from .geom import network as net_mod
 from .geom import profile as prof_mod
 from .geom import segmentation as seg_mod
 from .scoring import criteria, model
+from .sources import geochimie as geochimie_src
 from .sources import geology as geo_src
 from .sources import acces as acces_src
 from .sources import gites as gites_src
@@ -122,6 +124,7 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     formations = geo_src.GeologyLayer([], [], [])
     faults = geo_src.FaultLayer([])
     occurrences = gites_src.OccurrenceLayer([], [], [])
+    geochimie = geochimie_src.GeochimieLayer([], [], [])
     if with_geology:
         log.info("Acquisition de la geologie BRGM...")
         formations = geo_src.fetch_formations(cfg, bbox_contexte, projected)
@@ -131,6 +134,8 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         faults = geo_src.fetch_faults(cfg, bbox_large, projected)
         log.info("Acquisition des gites et anciennes mines...")
         occurrences = gites_src.fetch(cfg, bbox_contexte, projected)
+        log.info("Acquisition de la geochimie des sediments...")
+        geochimie = geochimie_src.fetch(cfg, bbox_contexte, projected)
 
     log.info("Acquisition des surfaces en eau...")
     surfaces = surf_src.fetch(cfg, bbox_large, projected)
@@ -140,6 +145,11 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     bbox_acces = bbox_elargie(bbox_wgs84, float(cfg.get("sources.acces.marge_m", 2500)), projected)
     log.info("Acquisition du reseau d'acces...")
     routes = acces_src.fetch(cfg, bbox_acces, projected)
+
+    anomalies = _propager_geochimie(
+        network, geochimie,
+        float(cfg.get("sources.geochimie.rayon_rattachement_m", 300)),
+        float(cfg.get("scoring.decay.upstream_source_m", 25000)))
 
     rayon = float(cfg.get("sources.occurrences.rayon_versant_m", 2000))
     edge_classes = _edge_classes(network, formations, occurrences, rayon)
@@ -181,7 +191,7 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
             formations, faults, occurrences, edge_classes, upstream_cache,
             largeurs, largeur_troncon, nature_lit, routes, confinements,
             weights, decay, upstream_scale, exposant_dilution,
-            sinu_win, slope_win, projected, penalite_stagnant,
+            sinu_win, slope_win, projected, penalite_stagnant, anomalies,
         )
 
     model.rank(retenus, float(cfg.get("scoring.target_threshold", 0.55)))
@@ -195,6 +205,9 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         "occurrences": occurrences,
         "n_occurrences": len(occurrences),
         "n_occurrences_or": occurrences.nb_aurifere,
+        "n_analyses_geochimie": len(geochimie),
+        "fond_geochimique": geochimie.fond,
+        "n_aretes_anomalie": len(anomalies),
         "n_tetes": len(network.tetes()),
         "n_contexte": n_contexte,
         "n_surfaces_eau": len(surfaces),
@@ -409,6 +422,67 @@ def _confluence_positions(network, chains, accumulation, edge_classes=None,
     return out
 
 
+def _propager_geochimie(network, geochimie, rayon_rattachement_m: float,
+                        portee_m: float) -> dict[int, tuple[float, str, float]]:
+    """Diffuse chaque analyse de sediment le long du reseau, dans les deux sens.
+
+    Un prelevement renseigne l'amont autant que l'aval, et ce n'est pas une
+    commodite : c'est la lecture meme d'une campagne de sediments de ruisseau.
+    Ce qu'une station mesure a ete erode quelque part *en amont* d'elle — une
+    teneur anormale y designe donc son bassin comme porteur. Et ce meme
+    materiau continue *vers l'aval*, en se diluant. Les stations etant
+    clairsemees (une dizaine sur une emprise de travail), s'en tenir a l'amont
+    laisserait le critere muet presque partout.
+
+    Chaque arete garde la meilleure note recue, avec la station et la distance
+    qui la portent, pour que la fiche d'une cible puisse les nommer.
+    """
+    if not len(geochimie) or not network.edges:
+        return {}
+
+    geometries = [e.geometry for e in network.edges]
+    arbre = STRtree(geometries)
+    depart: dict[int, tuple[float, str]] = {}
+    hors_reseau = 0
+    for point, teneur, station in zip(geochimie.points, geochimie.teneurs,
+                                      geochimie.stations):
+        idx = arbre.nearest(point)
+        if idx is None:
+            continue
+        idx = int(idx)
+        # Un prelevement se fait depuis une berge, rarement sur l'axe leve par
+        # la BD TOPO. Au-dela du rayon, on ne peut plus dire de quel cours
+        # d'eau l'echantillon provient, et le rattacher au hasard serait pire
+        # que de l'ignorer.
+        if geometries[idx].distance(point) > rayon_rattachement_m:
+            hors_reseau += 1
+            continue
+        note = geochimie.anomalie(teneur)
+        if idx not in depart or note > depart[idx][0]:
+            depart[idx] = (note, station)
+
+    out: dict[int, tuple[float, str, float]] = {}
+
+    def deposer(index: int, note: float, station: str, distance: float) -> None:
+        ancienne = out.get(index)
+        if ancienne is None or note > ancienne[0]:
+            out[index] = (note, station, distance)
+
+    for index, (note, station) in depart.items():
+        deposer(index, note, station, 0.0)
+        for sens in (network.walk_upstream, network.walk_downstream):
+            # Au-dela de deux fois la portee, l'attenuation tombe sous 0,14 :
+            # propager plus loin coute un parcours complet du reseau par
+            # station pour un apport qu'aucun autre critere ne remarquerait.
+            for voisin, distance in sens(index, portee_m * 2.0):
+                deposer(voisin, round(note * criteria.attenuation(distance, portee_m), 4),
+                        station, distance)
+
+    log.info("Geochimie : %d analyse(s) rattachee(s) au reseau, %d hors de portee ; "
+             "%d troncon(s) renseigne(s).", len(depart), hors_reseau, len(out))
+    return out
+
+
 def _edge_classes(network, formations, occurrences, rayon_versant_m: float) -> dict[int, list[tuple[str, str, float]]]:
     """Indices rattaches a chaque arete : lithologie traversee et occurrences
     situees a portee de versant.
@@ -598,7 +672,8 @@ def _score_segment(seg, network, chains, profiles, accumulation, confluences,
                    formations, faults, occurrences, edge_classes, upstream_cache,
                    largeurs, largeur_troncon, nature_lit, routes, confinements,
                    weights, decay, upstream_scale, exposant_dilution,
-                   sinu_win, slope_win, projected, penalite_stagnant) -> None:
+                   sinu_win, slope_win, projected, penalite_stagnant,
+                   anomalies) -> None:
     chain = chains[seg.chain_id]
     mid = seg.mid_m
     upstream_len = accumulation.get(seg.edge_index, 0.0)
@@ -666,6 +741,17 @@ def _score_segment(seg, network, chains, profiles, accumulation, confluences,
             seg.props["indice_amont"] = _NOMS_INDICE.get(klass, klass)
             seg.props["indice_amont_detail"] = libelle or None
             seg.props["indice_amont_km"] = round(distance / 1000.0, 2)
+    # --- geochimie du sediment
+    # Absent du dictionnaire quand rien n'a ete preleve dans le bassin
+    # regarde : les stations sont clairsemees, et l'absence de prelevement
+    # n'est pas l'absence d'arsenic. Le modele traite un critere manquant
+    # comme inconnu, non comme nul -- c'est toute la difference.
+    anomalie = anomalies.get(seg.edge_index)
+    if anomalie is not None:
+        scores["anomalie_geochimique"] = anomalie[0]
+        seg.props["anomalie_station"] = anomalie[1]
+        seg.props["anomalie_km"] = round(anomalie[2] / 1000.0, 2)
+
     if len(faults):
         scores["fault_proximity"] = criteria.fault_proximity_score(
             faults.distance(seg.geometry), float(decay.get("fault_m", 800)))

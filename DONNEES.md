@@ -20,6 +20,7 @@ annoncés sont souvent faux.
 | **IGN BD TOPO** `surface_hydrographique` | largeur **mesurée** du lit, nature de la surface | WFS 2.0, JSON |
 | **IGN BD TOPO** `troncon_de_route` | accessibilité : distance à la voie la plus proche | WFS 2.0, JSON |
 | **OpenStreetMap Overpass** | repli hydrographique | API POST |
+| **Hub'Eau `analyse_pc`, support 6** | **arsenic mesuré dans le sédiment de lit** | API REST, `bbox` + `fields` |
 
 ---
 
@@ -37,10 +38,33 @@ géochimique. Les hypothèses de nommage `GEOCHIMIE`, `GEOCHIMIE_SEDIMENT`,
 Les 345 000 analyses existent, mais restent derrière i-InfoTerre ou une
 demande auprès du BRGM. À rouvrir seulement par ce canal.
 
-**Compensation partielle trouvée** : Hub'Eau expose des analyses d'**arsenic**
-en cours d'eau — 2 577 rien qu'en Haute-Vienne. L'arsenic est le traceur
-classique des minéralisations aurifères. Ce n'est pas de l'or mesuré, mais
-c'est un indicateur géochimique réel et librement accessible. Voir §3.
+**Compensation trouvée, et intégrée le 13/09/2026** : Hub'Eau expose des
+analyses d'arsenic **dans le sédiment de lit**, et pas seulement dans l'eau.
+
+Le sondage du 13/09 a tranché trois questions d'un coup :
+
+| question | réponse |
+|---|---|
+| le filtre `bbox` fonctionne-t-il sur les analyses ? | **oui** — 409 sur l'emprise du Salat |
+| le support sédiment existe-t-il ? | **oui** — `code_support=6`, 50 810 enregistrements pour la seule Haute-Vienne |
+| l'or lui-même est-il analysé ? | **non** — 0 enregistrement. C'est l'arsenic ou rien |
+
+Le paramètre `fields` renvoie exactement ce qu'il faut :
+`latitude, longitude, resultat, symbole_unite, libelle_station`.
+
+**Le support est décisif**, et c'est le point que la première lecture avait
+manqué. L'arsenic *dissous* (support 3) dépend du pH, du débit et de la
+saison — il ne dit presque rien du bassin. L'arsenic du *sédiment* (support 6)
+est la signature du bassin qui l'a produit. Le module n'interroge que le
+second, et rejette toute analyse dont l'unité n'est pas une masse par masse :
+mélanger des mg/kg à des µg/L fabriquerait des anomalies de trois ordres de
+grandeur.
+
+Ce n'est toujours pas la base de l'Inventaire minier — 300 000 analyses, 0,5 à
+3 échantillons/km², restreintes au socle. C'est un réseau de surveillance de la
+qualité de l'eau, donc bien plus lâche, et détourné de son objet. Mais c'est la
+**première donnée du modèle qui mesure au lieu de déduire**, et elle est
+librement accessible.
 
 ### 1 bis. Ce que le sondage a confirmé utilisable
 

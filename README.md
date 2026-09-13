@@ -75,6 +75,40 @@ signale.
 | `fault_proximity` | Un accident tectonique — donc un filon possible — passe-t-il à proximité ? | 0,04 |
 | `confinement` | La vallée est-elle assez encaissée pour que les alluvions restent minces ? | 0,10 |
 
+### L'arsenic, seule mesure du modèle
+
+Tous les autres indices de disponibilité sont **déduits** : une lithologie rend
+un filon plausible, un gîte recensé le rend certain quelque part en amont. Or
+l'inventaire BRGM recense ce que l'industrie a jugé exploitable **en roche** —
+vingt gîtes aurifères sur le district filonien de Saint-Yrieix, un seul sur le
+Salat, zéro sur le Gardon d'Anduze, alors que ce sont les deux dernières qu'on
+orpaille. Aucun réglage de poids ne corrige cela : le défaut est dans la donnée
+d'entrée.
+
+Une teneur relevée dans le sédiment du lit ne dit pas ce qu'on a cherché : elle
+dit ce qu'il y a. L'or n'est pas analysé en routine, l'arsenic l'est — et
+l'arsénopyrite accompagne l'or dans les filons hercyniens.
+
+Trois choix méritent d'être connus :
+
+- **Le sédiment, jamais l'eau.** L'arsenic dissous dépend du pH, du débit et de
+  la saison. Celui du sédiment est la signature du bassin qui l'a produit.
+- **Une anomalie est relative, pas absolue.** Un seuil en mg/kg dépendrait de
+  la roche encaissante, de la granulométrie et du protocole d'extraction. Le
+  modèle normalise sur le **fond régional** — la médiane des stations de
+  l'emprise — et sature à dix fois ce fond. Les teneurs géochimiques étant
+  log-normales, c'est le rapport qui fait sens, non l'écart.
+- **Une station renseigne l'amont autant que l'aval.** Ce qu'elle mesure a été
+  érodé quelque part en amont : une teneur anormale y désigne son bassin comme
+  porteur. Et le même matériau continue vers l'aval en se diluant. Les stations
+  étant clairsemées — une dizaine sur une emprise de travail — s'en tenir à
+  l'amont laisserait le critère muet presque partout.
+
+**Sans analyse dans le bassin regardé, le critère est absent, pas nul.** Un
+tronçon non échantillonné est noté sur ses autres critères seuls. Compter
+l'absence de prélèvement comme une absence d'arsenic reviendrait à déclarer
+stérile ce qu'on n'a pas regardé.
+
 ### La hiérarchie des indices amont
 
 Le critère `upstream_source` ne se contente pas de lire la lithologie. Il
