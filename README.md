@@ -104,10 +104,19 @@ Trois choix méritent d'être connus :
   étant clairsemées — une dizaine sur une emprise de travail — s'en tenir à
   l'amont laisserait le critère muet presque partout.
 
-**Sans analyse dans le bassin regardé, le critère est absent, pas nul.** Un
-tronçon non échantillonné est noté sur ses autres critères seuls. Compter
-l'absence de prélèvement comme une absence d'arsenic reviendrait à déclarer
-stérile ce qu'on n'a pas regardé.
+**Le critère ne porte que des preuves positives.** Il est absent dans deux cas,
+et jamais nul : quand rien n'a été prélevé dans le bassin regardé, et quand ce
+qui a été prélevé est au fond régional. Les deux tiennent à la même raison.
+L'arsenic *trace* l'or, il ne l'est pas : une anomalie franche désigne une
+minéralisation en amont, mais une teneur de fond n'exclut rien — l'or existe
+sans arsenic, une station représente tout un sous-bassin, et la teneur d'un
+sédiment dépend de la granulométrie et du protocole autant que de la roche.
+
+Laisser une mesure de fond compter pour zéro revenait à ce que le silence d'un
+indice indirect annule un gîte aurifère recensé. Sur le contrôle, le Salat
+perdait ainsi les deux tiers de ses cibles. Une note retenue s'étale donc de
+0,5 — anomalie à peine marquée, ni crédit ni pénalité — à 1,0 pour une anomalie
+franche.
 
 ### La hiérarchie des indices amont
 

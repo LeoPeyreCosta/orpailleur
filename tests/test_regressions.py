@@ -26,7 +26,8 @@ from orpailleur.scoring import criteria
 from orpailleur.config import Config
 from orpailleur.scoring import model
 from orpailleur.sources.bassins import BassinsLayer
-from orpailleur.sources.geochimie import GeochimieLayer, facteur_unite
+from orpailleur.sources.geochimie import (GeochimieLayer, facteur_unite,
+                                          note_utile)
 from orpailleur.sources.geology import GeologyLayer, classify
 from orpailleur.sources.gites import OccurrenceLayer
 from orpailleur.sources.hydro import _NATURES_EXCLUES, _normalise_bdtopo, _parse_width
@@ -318,6 +319,21 @@ def cas_geochimie():
     verifier(anomalies[2][1] == "Ruisseau temoin",
              "la station qui porte la note est nommee")
 
+    # Le critere ne porte que des preuves positives. L'arsenic trace l'or, il
+    # ne l'est pas : une anomalie franche designe une mineralisation, une
+    # teneur de fond n'exclut rien.
+    verifier(note_utile(0.0) is None,
+             "une teneur au fond ne vaut pas zero : elle ne renseigne rien")
+    verifier(note_utile(1.0) == 1.0, "une anomalie franche vaut la note pleine")
+    verifier(note_utile(0.5) is not None and note_utile(0.5) > 0.5,
+             "entre les deux, la note croit sans jamais penaliser")
+    verifier(min(v[0] for v in anomalies.values()) >= 0.5,
+             "aucune note propagee ne descend sous le point neutre")
+
+    au_fond = GeochimieLayer([Point(5_000, 20)], [20.0], ["Au fond"], fond=20.0)
+    verifier(_propager_geochimie(reseau, au_fond, 300.0, 25_000.0) == {},
+             "une station au fond n'ensemence pas le reseau de zeros")
+
     # Unites. Trois versions de ce module s'y sont prises, chacune avec une
     # table de libelles ecrite de memoire : elles rejetaient tout en silence,
     # et le critere paraissait sans donnee alors que le service en renvoyait 90
@@ -361,10 +377,14 @@ def cas_critere_absent_nest_pas_nul():
     verifier(abs(sans["disponibilite"] - 0.4) < 1e-6,
              "sans geochimie, la disponibilite vaut la source amont seule")
 
+    # L'agregateur distingue bien un critere absent d'un critere nul. C'est la
+    # propriete qui compte ; le module de geochimie, lui, n'emet jamais zero,
+    # parce qu'une teneur de fond ne prouve pas l'absence d'or (voir
+    # cas_geochimie).
     nulle = model.facteurs(
         {"slope_break": 0.5, "upstream_source": 0.4, "anomalie_geochimique": 0.0}, poids)
     verifier(nulle["disponibilite"] < sans["disponibilite"],
-             "une anomalie mesuree *nulle*, elle, fait bien baisser la disponibilite")
+             "un critere a zero, lui, ferait bien baisser la disponibilite")
 
 
 def cas_bassin_reel_plutot_que_demi_disque():

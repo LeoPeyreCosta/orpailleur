@@ -170,6 +170,36 @@ class GeochimieLayer:
         return trouves
 
 
+# Rapport au fond en deca duquel une mesure ne renseigne rien.
+#
+# L'arsenic est un *traceur* de l'or, non l'or lui-meme. Une anomalie franche
+# designe une mineralisation en amont ; une teneur de fond n'exclut rien, parce
+# que l'or existe sans arsenic, qu'une station represente tout un sous-bassin,
+# et que la teneur d'un sediment depend de la granulometrie et du protocole
+# d'extraction autant que de la roche.
+#
+# Compter une mesure de fond comme une preuve d'absence revenait a ce que le
+# silence d'un indice indirect annule un gite aurifere recense. C'est l'erreur
+# deja commise deux fois dans ce projet -- sur les bassins amont tronques, puis
+# sur les troncons non echantillonnes -- et c'est la meme : l'absence de preuve
+# n'est pas la preuve de l'absence.
+SEUIL_INFORMATIF = 0.15   # environ 40 % au-dessus du fond regional
+
+
+def note_utile(anomalie: float) -> float | None:
+    """Note de critere pour une anomalie, ou None si elle ne renseigne rien.
+
+    Tout ce qui est retenu est une preuve *positive*, d'intensite variable : la
+    note s'etale donc de 0,5 -- anomalie a peine marquee, ni credit ni
+    penalite -- a 1,0 pour une anomalie franche. Une mesure de fond ne produit
+    pas un zero mais une absence de critere, que le modele traite comme une
+    inconnue et non comme une sterilite.
+    """
+    if anomalie < SEUIL_INFORMATIF:
+        return None
+    return round(0.5 + 0.5 * (anomalie - SEUIL_INFORMATIF) / (1.0 - SEUIL_INFORMATIF), 4)
+
+
 def _mediane(valeurs: list[float]) -> float:
     tries = sorted(valeurs)
     milieu = len(tries) // 2

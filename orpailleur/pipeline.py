@@ -473,6 +473,10 @@ def _propager_geochimie(network, geochimie, rayon_rattachement_m: float,
             hors_reseau += 1
             continue
         note = geochimie.anomalie(teneur)
+        # Une station au fond regional ne renseigne rien : elle n'ensemence
+        # donc pas le reseau, au lieu d'y repandre des zeros.
+        if note < geochimie_src.SEUIL_INFORMATIF:
+            continue
         if idx not in depart or note > depart[idx][0]:
             depart[idx] = (note, station)
 
@@ -490,12 +494,23 @@ def _propager_geochimie(network, geochimie, rayon_rattachement_m: float,
             # propager plus loin coute un parcours complet du reseau par
             # station pour un apport qu'aucun autre critere ne remarquerait.
             for voisin, distance in sens(index, portee_m * 2.0):
-                deposer(voisin, round(note * criteria.attenuation(distance, portee_m), 4),
-                        station, distance)
+                attenuee = note * criteria.attenuation(distance, portee_m)
+                # Une anomalie trop diluee par la distance ne se distingue plus
+                # du fond : la laisser passer reviendrait a faire dire a la
+                # mesure le contraire de ce qu'elle dit.
+                if attenuee < geochimie_src.SEUIL_INFORMATIF:
+                    continue
+                deposer(voisin, round(attenuee, 4), station, distance)
 
-    log.info("Geochimie : %d analyse(s) rattachee(s) au reseau, %d hors de portee ; "
-             "%d troncon(s) renseigne(s).", len(depart), hors_reseau, len(out))
-    return out
+    # Conversion en notes de critere. Ce qui subsiste est une preuve positive,
+    # d'intensite variable ; rien n'y vaut zero.
+    notes = {index: (geochimie_src.note_utile(brute), station, distance)
+             for index, (brute, station, distance) in out.items()}
+    notes = {i: v for i, v in notes.items() if v[0] is not None}
+
+    log.info("Geochimie : %d station(s) anomale(s) sur le reseau, %d hors de portee ; "
+             "%d troncon(s) renseigne(s).", len(depart), hors_reseau, len(notes))
+    return notes
 
 
 def _edge_classes(network, formations, occurrences, rayon_versant_m: float) -> dict[int, list[tuple[str, str, float]]]:
