@@ -40,9 +40,53 @@ log = logging.getLogger(__name__)
 # pas : voir l'en-tete du module.
 SUPPORT_SEDIMENT = "6"
 
-# Unites acceptees. Melanger des mg/kg a des µg/L produirait des anomalies
-# imaginaires de trois ordres de grandeur.
-UNITES_SEDIMENT = ("mg/kg", "mg/(kg)", "mg.kg-1", "µg/kg", "ug/kg")
+# Conversion des unites vers le mg/kg. Deux pieges distincts, et la premiere
+# version du module tombait dans les deux.
+#
+# Le premier est de melanger des masses par masse a des masses par volume : une
+# teneur de sediment et une concentration dans l'eau ne se comparent pas, et
+# les additionner fabriquerait des anomalies de trois ordres de grandeur. Toute
+# unite dont le denominateur est un volume est donc rejetee.
+#
+# Le second est de melanger des mg/kg a des µg/kg, ce qui est la meme erreur
+# d'un facteur mille, en plus discret. On convertit au lieu d'accepter.
+#
+# Reste que le catalogue des libelles n'est pas connu a l'avance. Une liste
+# blanche ecrite de memoire rejette tout en silence des qu'un suffixe inattendu
+# apparait -- « mg/kg MS », matiere seche, est le cas courant. On normalise
+# donc le libelle avant de le chercher, et tout rejet est nomme dans le
+# journal au lieu d'etre tu.
+FACTEURS_VERS_MG_PAR_KG = {
+    "mg/kg": 1.0, "mg.kg-1": 1.0, "mg/(kg)": 1.0, "ppm": 1.0, "mg/kg ms": 1.0,
+    "ug/kg": 0.001, "µg/kg": 0.001, "ug.kg-1": 0.001, "µg.kg-1": 0.001, "ppb": 0.001,
+    "g/kg": 1000.0, "g.kg-1": 1000.0, "%": 10000.0,
+}
+
+# Suffixes de conditionnement, sans effet sur la grandeur : matiere seche,
+# poids sec, fraction granulometrique.
+_SUFFIXES_UNITE = (" ms", " m.s.", " matiere seche", " matière sèche",
+                   " poids sec", " ps", " sec")
+
+
+def facteur_unite(brut: str | None) -> float | None:
+    """Facteur de conversion vers le mg/kg, ou None si l'unite ne convient pas.
+
+    Renvoie 1.0 pour une unite absente : le support 6 garantit deja un
+    sediment, et refuser une analyse au seul motif que son libelle d'unite est
+    vide reviendrait a perdre de la donnee bonne.
+    """
+    texte = (brut or "").strip().lower()
+    if not texte:
+        return 1.0
+    # Masse par volume : ce n'est pas du sediment, quel que soit le support
+    # declare.
+    if "/l" in texte or ".l-1" in texte or "/dm3" in texte or "/m3" in texte:
+        return None
+    for suffixe in _SUFFIXES_UNITE:
+        if texte.endswith(suffixe):
+            texte = texte[: -len(suffixe)].strip()
+            break
+    return FACTEURS_VERS_MG_PAR_KG.get(texte)
 
 
 # Rapport au fond qui sature la note d'anomalie. Dix fois le fond regional est
@@ -162,20 +206,31 @@ def fetch(cfg, bbox_wgs84, projected_crs: str) -> GeochimieLayer:
     par_station: dict[tuple, list[float]] = {}
     noms: dict[tuple, str] = {}
     unites: set[str] = set()
+    # Comptes de rejet. La liste d'unites acceptees a ete ecrite sans
+    # verification : si elle est fausse, elle rejette tout en silence. Mieux
+    # vaut que le journal le dise que de laisser croire a une absence de
+    # donnee.
+    rejets = {"illisible": 0, "nulle": 0, "unite": 0}
+    unites_rejetees: set[str] = set()
     for analyse in analyses:
         try:
             valeur = float(analyse.get("resultat"))
             lon = float(analyse.get("longitude"))
             lat = float(analyse.get("latitude"))
         except (TypeError, ValueError):
+            rejets["illisible"] += 1
             continue
         if valeur <= 0:
+            rejets["nulle"] += 1
             continue
         unite = str(analyse.get("symbole_unite") or "").strip()
-        if unite and unite not in UNITES_SEDIMENT:
+        facteur = facteur_unite(unite)
+        if facteur is None:
+            rejets["unite"] += 1
+            unites_rejetees.add(unite)
             continue
         cle = (round(lon, 5), round(lat, 5))
-        par_station.setdefault(cle, []).append(valeur)
+        par_station.setdefault(cle, []).append(valeur * facteur)
         noms.setdefault(cle, str(analyse.get("libelle_station") or ""))
         unites.add(unite)
 
@@ -188,10 +243,26 @@ def fetch(cfg, bbox_wgs84, projected_crs: str) -> GeochimieLayer:
         stations.append(noms[(lon, lat)])
 
     if not points:
-        log.info("Geochimie : aucune analyse de sediment exploitable sur l'emprise.")
+        # Un critere muet doit dire pourquoi il l'est. Le distinguo compte :
+        # zero enregistrement renvoye est un probleme de couverture ou de
+        # filtre, des enregistrements tous rejetes est un bogue de ce module.
+        if not analyses:
+            log.warning("Geochimie : le service n'a renvoye aucune analyse de "
+                        "%s sur support sediment pour cette emprise. Critere inconnu.",
+                        parametre.lower())
+        else:
+            log.warning("Geochimie : %d analyse(s) renvoyee(s), toutes rejetees "
+                        "(%d illisible(s), %d nulle(s), %d unite(s) inattendue(s) : %s). "
+                        "Critere inconnu.", len(analyses), rejets["illisible"],
+                        rejets["nulle"], rejets["unite"],
+                        ", ".join(sorted(unites_rejetees)[:5]) or "-")
         return GeochimieLayer([], [], [])
 
     fond = max(FOND_PLANCHER, _mediane(teneurs))
+    if rejets["unite"]:
+        log.warning("Geochimie : %d analyse(s) ecartee(s) pour unite inattendue (%s). "
+                    "Verifier UNITES_SEDIMENT.", rejets["unite"],
+                    ", ".join(sorted(unites_rejetees)[:5]))
     log.info("Geochimie : %d analyse(s) de %s dans le sediment sur %d station(s), "
              "fond regional %.1f %s (mediane des stations).",
              len(analyses), parametre.lower(), len(points), fond,

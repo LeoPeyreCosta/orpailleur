@@ -585,6 +585,113 @@ def _vocabulaire(lignes, url, typenames, bbox, versions, connu, champs_cibles):
             lignes.append(f"       ... {len(distinctes) - 14} autre(s)")
 
 
+def _lithologie_en_clair(lignes) -> None:
+    """Montre ce que la carte au millionieme dit vraiment, zone par zone.
+
+    Le controle du 13/09 a mis ce point a nu. Sur le Gardon d'Anduze, qui draine
+    le socle des Cevennes, *aucun* troncon ne recoit d'indice lithologique : 344
+    sur 596 n'ont aucun indice du tout. Sur le Salat, 364 sur 697. A
+    Saint-Yrieix au contraire, les 633 troncons en ont un, dont 494 par la
+    seule lithologie — et c'est toute l'avance de cette zone.
+
+    Deux lectures possibles, et une seule est vraie. Ou bien les Cevennes ne
+    sont pas du socle, ce qui est faux. Ou bien la description que publie
+    LITHO_1M_SIMPLIFIEE n'y contient aucun des mots que le classement cherche.
+    Le seul moyen de trancher est de lire ces descriptions.
+    """
+    from .config import Config
+    from .sources.geology import classify, fetch_formations
+
+    cfg = Config.load(None)
+    litho = cfg.section("lithology")
+    from .controle import ZONES
+
+    for zone in ZONES:
+        bbox = tuple(float(v) for v in zone["bbox"].split(","))
+        lignes.append(f"  {zone['nom']}")
+        lignes.append(f"    emprise {zone['bbox']}")
+        try:
+            couche = fetch_formations(cfg, bbox, "EPSG:2154")
+        except Exception as exc:  # noqa: BLE001 - sonde : tout echec est une reponse
+            lignes.append(f"    [--] {type(exc).__name__} : {str(exc)[:120]}")
+            lignes.append("")
+            continue
+
+        if not len(couche):
+            lignes.append("    [--] aucune formation renvoyee")
+            lignes.append("")
+            continue
+
+        # Une description par classe et par libelle, avec le nombre de polygones.
+        vues: dict[str, list[str]] = {}
+        for classe, libelle in zip(couche.classes, couche.labels):
+            vues.setdefault(classe, [])
+            if libelle not in vues[classe]:
+                vues[classe].append(libelle)
+
+        lignes.append(f"    {len(couche)} polygone(s), {len(vues)} classe(s)")
+        for classe in sorted(vues, key=lambda c: -len(vues[c])):
+            lignes.append(f"    -- {classe} ({len(vues[classe])} description(s) distincte(s))")
+            for libelle in vues[classe][:6]:
+                lignes.append(f"         {libelle[:96]}")
+        lignes.append("")
+
+    lignes.append("  Mots cherches par le classement, dans l'ordre ou ils sont testes :")
+    for niveau, mots in (("source_forte", litho.get("primary_source", {}).get("strong", [])),
+                         ("placer", litho.get("placer_host", [])),
+                         ("source_moderee", litho.get("primary_source", {}).get("moderate", [])),
+                         ("defavorable", litho.get("unfavourable", []))):
+        lignes.append(f"    {niveau:<16}{', '.join(mots)[:160]}")
+    lignes.append("")
+    lignes.append("  Une description rangee en « neutre » ou « inconnu » alors que la roche")
+    lignes.append("  est du socle designe le mot manquant. C'est une correction de")
+    lignes.append("  vocabulaire, pas de modele.")
+
+
+# Combinaisons de filtres Hub'Eau, de la plus large a celle qu'emploie le
+# module. Le controle a renvoye zero station sur les quatre zones alors que la
+# sonde precedente comptait 409 analyses sur l'emprise du Salat et 50 810
+# enregistrements sur support sediment : c'est donc le *croisement* des filtres
+# qui echoue, ou le filtre d'unite qui rejette tout. Ces essais disent lequel.
+QUALITE = "https://hubeau.eaufrance.fr/api/v2/qualite_rivieres/analyse_pc"
+BBOX_SALAT = "1.00,42.90,1.30,43.10"
+
+PISTES_GEOCHIMIE = [
+    ("emprise seule",
+     {"bbox": BBOX_SALAT, "size": "1"},
+     "combien d'analyses, tous parametres et tous supports confondus"),
+    ("emprise + arsenic",
+     {"bbox": BBOX_SALAT, "libelle_parametre": "Arsenic", "size": "3",
+      "fields": "code_support,libelle_support,symbole_unite,resultat,libelle_station"},
+     "409 au dernier passage : sur quel SUPPORT, et dans quelle UNITE ?"),
+    ("emprise + sediment",
+     {"bbox": BBOX_SALAT, "code_support": "6", "size": "3",
+      "fields": "libelle_parametre,symbole_unite,resultat,libelle_station"},
+     "y a-t-il seulement des analyses de sediment sur cette emprise ?"),
+    ("emprise + sediment + arsenic",
+     {"bbox": BBOX_SALAT, "code_support": "6", "libelle_parametre": "Arsenic",
+      "size": "3", "fields": "symbole_unite,resultat,libelle_station"},
+     "LA requete du module. Elle renvoie zero : ce test dit si c'est le "
+     "croisement des filtres ou l'absence de station"),
+    ("departement + sediment, quels parametres",
+     {"code_departement": "87", "code_support": "6", "size": "5",
+      "fields": "libelle_parametre,symbole_unite,resultat"},
+     "50 810 enregistrements ici : de quoi sont-ils faits, et en quelles "
+     "unites ? le module rejette toute unite hors d'une liste ecrite sans "
+     "verification"),
+    ("departement + sediment + arsenic",
+     {"code_departement": "87", "code_support": "6", "libelle_parametre": "Arsenic",
+      "size": "3", "fields": "symbole_unite,resultat,libelle_station,longitude,latitude"},
+     "l'arsenic est-il analyse sur sediment, a l'echelle ou la donnee est "
+     "abondante ?"),
+    ("departement + sediment + arsenic total",
+     {"code_departement": "87", "code_support": "6",
+      "libelle_parametre": "Arsenic total", "size": "3",
+      "fields": "symbole_unite,resultat,libelle_station"},
+     "le libelle exact est peut-etre suffixe"),
+]
+
+
 def executer(chemin: str | Path) -> Path:
     lignes = ["=" * LARGEUR, "SONDE DES SERVICES".center(LARGEUR), "=" * LARGEUR,
               "", "Objectif : etablir ce que les services publient reellement, et sous",
@@ -653,6 +760,27 @@ def executer(chemin: str | Path) -> Path:
     for url, typename, _usage in PISTES_BRGM_AUTRES:
         _balayer(lignes, url, [typename], BBOX_LARGE,
                  versions=("1.0.0", "1.1.0"), connu=CONNU_BRGM)
+
+    # ------------------------------------------------- D bis. geochimie
+    _section(lignes, "D bis. GEOCHIMIE — pourquoi la requete revient vide")
+    lignes.append("  Le controle a renvoye zero station sur les quatre zones, alors que")
+    lignes.append("  la sonde comptait 409 analyses sur l'emprise du Salat et 50 810")
+    lignes.append("  enregistrements sur support sediment. C'est donc le croisement des")
+    lignes.append("  filtres qui echoue, ou le filtre d'unite qui rejette tout.")
+    lignes.append("")
+    for libelle, params, usage in PISTES_GEOCHIMIE:
+        _sonder_rest(lignes, f"Hub'Eau — {libelle}", QUALITE, params, usage)
+        lignes.append("")
+
+    # ------------------------------------------------- D ter. lithologie
+    _section(lignes, "D ter. LITHOLOGIE — ce que le millionieme dit vraiment")
+    lignes.append("  Sur le Gardon d'Anduze, qui draine le socle des Cevennes, AUCUN")
+    lignes.append("  troncon ne recoit d'indice lithologique. A Saint-Yrieix, 494 sur 633")
+    lignes.append("  en recoivent un, et c'est toute l'avance de cette zone. Ou bien les")
+    lignes.append("  Cevennes ne sont pas du socle, ou bien le vocabulaire du classement")
+    lignes.append("  ne reconnait pas la description publiee.")
+    lignes.append("")
+    _lithologie_en_clair(lignes)
 
     # ------------------------------------------------- E. vocabulaire
     _section(lignes, "E. VOCABULAIRE DES GITES ET MINES")

@@ -26,7 +26,7 @@ from orpailleur.scoring import criteria
 from orpailleur.config import Config
 from orpailleur.scoring import model
 from orpailleur.sources.bassins import BassinsLayer
-from orpailleur.sources.geochimie import GeochimieLayer
+from orpailleur.sources.geochimie import GeochimieLayer, facteur_unite
 from orpailleur.sources.geology import GeologyLayer, classify
 from orpailleur.sources.gites import OccurrenceLayer
 from orpailleur.sources.hydro import _NATURES_EXCLUES, _normalise_bdtopo, _parse_width
@@ -305,6 +305,18 @@ def cas_geochimie():
              "et attenues par la distance")
     verifier(anomalies[2][1] == "Ruisseau temoin",
              "la station qui porte la note est nommee")
+
+    # Unites : convertir, et ne jamais melanger une masse par masse a une
+    # masse par volume. La premiere version tombait dans les deux pieges.
+    verifier(facteur_unite("mg/kg") == 1.0, "mg/kg est l'unite de reference")
+    verifier(facteur_unite("mg/kg MS") == 1.0,
+             "« MS », matiere seche, est un conditionnement et non une grandeur")
+    verifier(facteur_unite("µg/kg") == 0.001, "les µg/kg sont convertis, non rejetes")
+    verifier(facteur_unite("µg/L") is None,
+             "une masse par volume est rejetee : ce n'est pas du sediment")
+    verifier(facteur_unite("") == 1.0,
+             "une unite absente ne fait pas perdre l'analyse : le support 6 suffit")
+    verifier(facteur_unite("barils") is None, "une unite inconnue est rejetee, et nommee")
 
     # Un prelevement hors de portee du reseau ne doit pas etre rattache.
     loin = GeochimieLayer([Point(5_000, 4_000)], [200.0], ["Ailleurs"], fond=20.0)
