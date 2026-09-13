@@ -16,7 +16,7 @@ import logging
 import math
 from typing import Any
 
-from shapely.geometry import Point, Polygon, box
+from shapely.geometry import MultiLineString, Point, Polygon, box
 from shapely.strtree import STRtree
 
 from .geo import bbox_elargie, bbox_to, feature, reproject
@@ -159,7 +159,7 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
     log.info("Acquisition du reseau d'acces...")
     routes = acces_src.fetch(cfg, bbox_acces, projected)
 
-    anomalies = _propager_geochimie(
+    anomalies, rattachement = _propager_geochimie(
         network, geochimie,
         float(cfg.get("sources.geochimie.rayon_rattachement_m", 300)),
         float(cfg.get("scoring.decay.upstream_source_m", 25000)))
@@ -225,6 +225,7 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         "n_analyses_brutes": geochimie.n_analyses,
         "fond_geochimique": geochimie.fond,
         "n_aretes_anomalie": len(anomalies),
+        "rattachement_geochimie": rattachement,
         "n_tetes": len(network.tetes()),
         "n_contexte": n_contexte,
         "n_surfaces_eau": len(surfaces),
@@ -455,12 +456,20 @@ def _propager_geochimie(network, geochimie, rayon_rattachement_m: float,
     qui la portent, pour que la fiche d'une cible puisse les nommer.
     """
     if not len(geochimie) or not network.edges:
-        return {}
+        return {}, (0, 0, 0)
 
     geometries = [e.geometry for e in network.edges]
     arbre = STRtree(geometries)
+    # Emprise reelle du reseau. Les analyses sont acquises beaucoup plus large,
+    # parce que le fond regional l'exige : la plupart tombent donc hors du
+    # reseau, et c'est normal. Ce qui ne l'est pas, c'est une station *dans*
+    # l'emprise et pourtant trop loin de tout cours d'eau -- cela signalerait
+    # un rayon de rattachement trop serre, et les deux cas doivent se compter
+    # separement pour qu'on puisse le voir.
+    emprise = box(*MultiLineString(geometries).bounds) if geometries else None
     depart: dict[int, tuple[float, str]] = {}
-    hors_reseau = 0
+    hors_emprise = 0
+    trop_loin = 0
     for point, teneur, station in zip(geochimie.points, geochimie.teneurs,
                                       geochimie.stations):
         idx = arbre.nearest(point)
@@ -472,7 +481,10 @@ def _propager_geochimie(network, geochimie, rayon_rattachement_m: float,
         # d'eau l'echantillon provient, et le rattacher au hasard serait pire
         # que de l'ignorer.
         if geometries[idx].distance(point) > rayon_rattachement_m:
-            hors_reseau += 1
+            if emprise is not None and emprise.contains(point):
+                trop_loin += 1
+            else:
+                hors_emprise += 1
             continue
         note = geochimie.anomalie(teneur)
         # Une station au fond regional ne renseigne rien : elle n'ensemence
@@ -510,9 +522,16 @@ def _propager_geochimie(network, geochimie, rayon_rattachement_m: float,
              for index, (brute, station, distance) in out.items()}
     notes = {i: v for i, v in notes.items() if v[0] is not None}
 
-    log.info("Geochimie : %d station(s) anomale(s) sur le reseau, %d hors de portee ; "
-             "%d troncon(s) renseigne(s).", len(depart), hors_reseau, len(notes))
-    return notes
+    log.info("Geochimie : %d station(s) rattachee(s) au reseau, %d hors de l'emprise "
+             "du reseau (normal : le fond se lit large), %d dans l'emprise mais a "
+             "plus de %.0f m d'un cours d'eau ; %d troncon(s) renseigne(s).",
+             len(depart), hors_emprise, trop_loin, rayon_rattachement_m, len(notes))
+    if trop_loin > len(depart):
+        log.warning("Geochimie : plus de stations ecartees pour eloignement (%d) que "
+                    "rattachees (%d). Le rayon de rattachement est peut-etre trop "
+                    "serre -- voir sources.geochimie.rayon_rattachement_m.",
+                    trop_loin, len(depart))
+    return notes, (len(depart), hors_emprise, trop_loin)
 
 
 def _edge_classes(network, formations, occurrences, rayon_versant_m: float) -> dict[int, list[tuple[str, str, float]]]:

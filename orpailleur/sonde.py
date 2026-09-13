@@ -9,11 +9,13 @@ configuration sans deviner.
 
 from __future__ import annotations
 
+import datetime
 import re
 from pathlib import Path
 
 import requests
 
+from . import version_du_code
 from .sources.wfs import TIMEOUT, USER_AGENT
 
 LARGEUR = 78
@@ -694,6 +696,8 @@ PISTES_GEOCHIMIE = [
 
 def executer(chemin: str | Path) -> Path:
     lignes = ["=" * LARGEUR, "SONDE DES SERVICES".center(LARGEUR), "=" * LARGEUR,
+              f"  code {version_du_code()}   "
+              f"passage du {datetime.datetime.now():%d/%m/%Y a %Hh%M}",
               "", "Objectif : etablir ce que les services publient reellement, et sous",
               "quelle combinaison de version, d'axes et de format ils repondent.",
               "Ce que la documentation annonce s'est revele faux trois fois sur trois."]

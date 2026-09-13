@@ -12,13 +12,14 @@ la ou il n'y en a pas.
 
 from __future__ import annotations
 
+import datetime
 import logging
 import time
 import traceback
 from pathlib import Path
 from typing import Any
 
-from . import export, pipeline, validation
+from . import export, pipeline, validation, version_du_code
 from .geo import parse_bbox
 
 log = logging.getLogger(__name__)
@@ -163,6 +164,7 @@ def _analyser_zone(cfg, zone, dossier: Path, collecteur) -> dict[str, Any]:
         "n_bassins": resultat.get("n_bassins", 0),
         "n_analyses_geochimie": resultat.get("n_analyses_geochimie", 0),
         "n_analyses_brutes": resultat.get("n_analyses_brutes", 0),
+        "rattachement_geochimie": resultat.get("rattachement_geochimie", (0, 0, 0)),
         "fond_geochimique": resultat.get("fond_geochimique"),
         "n_aretes_anomalie": resultat.get("n_aretes_anomalie", 0),
         "n_tetes": resultat.get("n_tetes", 0),
@@ -212,6 +214,9 @@ def _rendre_zone(lignes: list[str], fiche: dict[str, Any]) -> None:
         f"{fiche.get('n_analyses_geochimie', 0)} station(s), "
         f"fond {('%.1f mg/kg' % fiche['fond_geochimique']) if fiche.get('fond_geochimique') else 'inconnu'}"
         f", {fiche.get('n_aretes_anomalie', 0)} troncon(s) renseigne(s)",
+        "    dont %d station(s) rattachee(s) au reseau, %d hors de l'emprise du reseau, "
+        "%d dedans mais a plus de 300 m d'un cours d'eau"
+        % fiche.get("rattachement_geochimie", (0, 0, 0)),
         "",
         "  Repartition par classe de largeur :",
         f"    {'largeur':<16}{'troncons':>10}{'score moyen':>14}{'meilleur':>11}",
@@ -368,6 +373,8 @@ def executer(cfg, chemin: str | Path, dossier_sorties: str | Path,
     journal.addHandler(collecteur)
 
     lignes = ["=" * LARGEUR, "CONTROLE SUR ZONES CONNUES".center(LARGEUR), "=" * LARGEUR,
+              f"  code {version_du_code()}   "
+              f"passage du {datetime.datetime.now():%d/%m/%Y a %Hh%M}",
               "", "Quatre emprises dont la teneur en or est documentee. L'interet est",
               "dans leur comparaison, non dans chaque analyse prise a part.", ""]
 

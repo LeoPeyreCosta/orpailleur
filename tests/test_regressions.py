@@ -309,7 +309,7 @@ def cas_geochimie():
     reseau = network.build(traits, snap_m=2.0)
     couche = GeochimieLayer([Point(5_000, 20)], [200.0], ["Ruisseau temoin"], fond=20.0)
 
-    anomalies = _propager_geochimie(reseau, couche, 300.0, 25_000.0)
+    anomalies, _comptes = _propager_geochimie(reseau, couche, 300.0, 25_000.0)
     verifier(anomalies.get(2) is not None and anomalies[2][0] == 1.0,
              "l'arete du prelevement porte la note pleine")
     verifier(anomalies.get(0) is not None and anomalies.get(4) is not None,
@@ -331,7 +331,7 @@ def cas_geochimie():
              "aucune note propagee ne descend sous le point neutre")
 
     au_fond = GeochimieLayer([Point(5_000, 20)], [20.0], ["Au fond"], fond=20.0)
-    verifier(_propager_geochimie(reseau, au_fond, 300.0, 25_000.0) == {},
+    verifier(_propager_geochimie(reseau, au_fond, 300.0, 25_000.0)[0] == {},
              "une station au fond n'ensemence pas le reseau de zeros")
 
     # Un fond regional est une mediane : sur trois stations, ce n'est pas une
@@ -364,8 +364,12 @@ def cas_geochimie():
 
     # Un prelevement hors de portee du reseau ne doit pas etre rattache.
     loin = GeochimieLayer([Point(5_000, 4_000)], [200.0], ["Ailleurs"], fond=20.0)
-    verifier(_propager_geochimie(reseau, loin, 300.0, 25_000.0) == {},
+    rien, comptes = _propager_geochimie(reseau, loin, 300.0, 25_000.0)
+    verifier(rien == {},
              "un prelevement a 4 km du lit n'est rattache a aucun cours d'eau")
+    verifier(comptes == (0, 1, 0),
+             "et il est compte hors de l'emprise du reseau, non comme un echec "
+             "de rattachement")
 
 
 def cas_critere_absent_nest_pas_nul():
