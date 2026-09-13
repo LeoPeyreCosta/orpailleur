@@ -176,15 +176,98 @@ utilise l'ordre de Strahler comme substitut de la surface de bassin dans la
 correction de dilution. Ce serait un contrôle indépendant de mon estimation par
 le chevelu cumulé.
 
+### 6. IGN BD TOPO — `bassin_versant_topographique` — **priorité la plus haute**
+
+*Trouvée le 13/09/2026. Non encore sondée.*
+
+`BDTOPO_V3:bassin_versant_topographique`, thème HYDROGRAPHIE, édition du
+15/03/2026, sur `data.geopf.fr` — **le service, le format et le mode d'accès
+que l'outil utilise déjà** pour le réseau, les surfaces en eau et les routes.
+Champs annoncés : code hydrographique, code du bassin fluvial, toponyme, liens
+vers le cours d'eau principal, code BD Carthage.
+[Documentation](https://bdtopoexplorer.ign.fr/bassin_versant_topographique) ·
+[Sandre / BD TOPAGE](https://www.data.gouv.fr/datasets/bassins-versant-topographiques-metropole-2025-bd-topage-r)
+
+**Ce que ça corrige.** Le modèle repose aujourd'hui sur deux approximations
+grossières, et cette seule couche les remplace toutes les deux par de la
+géométrie exacte :
+
+1. **La surface drainée** est estimée par la longueur du chevelu cumulé en
+   amont, via la loi de Hack. Elle entre dans l'équation de dilution et dans la
+   puissance spécifique. Un polygone de bassin versant donne la surface, au
+   lieu de la déduire d'une relation empirique.
+2. **L'amont régional** — le socle dont descend un cours d'eau entrant déjà
+   formé dans la fenêtre — est deviné dans un *demi-disque* ouvert vers
+   l'amont. C'est un pis-aller assumé, et il est grossier : le demi-disque
+   déborde sur les bassins voisins et en manque des morceaux. Le bassin versant
+   d'une tête de réseau coupée par le bord donne l'emprise réelle du terrain
+   qui l'alimente ; croisée avec la lithologie régionale, elle dit exactement
+   sur quelles roches coule l'eau qui arrive, au lieu de le supposer.
+
+C'est le gain le plus important accessible sans changer de mode d'exécution :
+même service, même format, aucune donnée locale à stocker.
+
+**À établir par sondage** : le nom exact des champs de surface, et si la couche
+répond sur une emprise de travail sans saturer le plafond d'objets.
+
+### 7. Anciens travaux miniers — Géorisques
+
+*Trouvée le 13/09/2026. Non sondée.*
+
+`https://www.georisques.gouv.fr/services` (WFS) et
+`http://mapsref.brgm.fr/wxs/risques/bdrisques`.
+[Doc API](https://www.georisques.gouv.fr/doc-api) ·
+[Bases](https://www.georisques.gouv.fr/donnees/bases-de-donnees)
+
+Attention à ne pas confondre deux bases : **BDCavités** recense explicitement
+les cavités *hors mines*, et ne sert donc à rien ici ; les **travaux miniers**
+eux-mêmes — puits, galeries, emprises d'anciennes exploitations — relèvent des
+cartes informatives d'aléa minier de Géorisques.
+
+L'intérêt est le même que celui du LiDAR (§2), par une voie beaucoup moins
+coûteuse : un secteur déjà travaillé par les anciens est la confirmation la
+plus directe qu'il y avait quelque chose à y prendre. La réserve est que ces
+cartes couvrent les bassins à risque d'effondrement — charbon, fer, sel — et
+probablement mal les chantiers d'orpaillage, qui ne menacent personne.
+
+### 8. BSS — Banque du Sous-Sol
+
+Plus de 800 000 ouvrages : forages, puits, sondages, avec des **logs
+lithologiques validés donnant la nature et l'épaisseur des terrains
+traversés**.
+[InfoTerre](https://infoterre.brgm.fr/page/banque-sol-bss) ·
+[data.gouv](https://www.data.gouv.fr/datasets/bss-ouvrages-de-la-banque-du-sous-sol-brgm)
+
+Un forage en fond de vallée donne l'**épaisseur réelle des alluvions** — la
+grandeur que le critère d'encaissement estime aujourd'hui par sondages
+altimétriques en travers, et dont dépend la question pratique : le bedrock
+est-il atteignable ? La densité en fond de vallée alluviale reste à vérifier,
+et aucune API REST n'est documentée ; le téléchargement est départemental.
+
+### 9. OpenStreetMap — anciens travaux, piste faible
+
+`historic=mine`, `historic=mine_shaft`, `man_made=adit`, `man_made=mineshaft`.
+Interrogeables par Overpass, déjà une dépendance de l'outil (repli
+hydrographique). Gratuit à essayer, mais la couverture est bénévole donc
+inégale, et rien ne garantit qu'un chantier alluvionnaire antique soit
+cartographié. À tenter en complément, jamais comme source principale.
+
 ---
 
 ## Écartées, et pourquoi
 
-- **Carte géologique harmonisée au 1/50 000 (vecteur)** — la seule couche
-  lithologique servie en WFS par `geoservices.brgm.fr/geologie` est
-  `LITHO_1M_SIMPLIFIEE`, au millionième, beaucoup trop grossière : trois
-  polygones sur une emprise de 13 km. Le 1/50 000 existe mais se télécharge par
-  département depuis InfoTerre, ce qui suppose un stockage local.
+- **Carte géologique harmonisée au 1/50 000 (vecteur)** — *écartée en
+  septembre, rouverte le 13/09/2026.* La seule couche lithologique servie par
+  `geoservices.brgm.fr/geologie` est `LITHO_1M_SIMPLIFIEE`, au millionième,
+  beaucoup trop grossière : douze polygones sur l'emprise du Salat. Or la
+  classe lithologique décide de la disponibilité, donc de tout le classement.
+  La base **BD Charm-50** existe en vecteur harmonisé, et le point d'entrée
+  `geoservices.brgm.fr/odmgm` est annoncé comme service de téléchargement
+  INSPIRE : il sert peut-être ces couches que le point d'entrée `geologie` ne
+  publie pas. La sonde teste désormais quatre hypothèses de nommage. Si elles
+  échouent toutes, le repli reste le téléchargement départemental depuis
+  InfoTerre, avec stockage local.
+  [BD Charm-50](https://infoterre.brgm.fr/formulaire/telechargement-cartes-geologiques-departementales-150-000-bd-charm-50)
 - **Imagerie Sentinel-2 pour détecter les bancs de graviers** — séduisant sur
   le papier, mais la résolution de 10 m ne distingue pas un banc de graviers
   d'une grève sèche, et l'orthophoto IGN à 20 cm fait déjà mieux à l'œil.

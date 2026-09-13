@@ -280,6 +280,19 @@ ENDPOINTS_BRGM = [
     ("risques", "https://geoservices.brgm.fr/risques"),
     ("inventaire", "https://geoservices.brgm.fr/inventaire"),
     ("mapsref infoterre", "https://mapsref.brgm.fr/wxs/infoterre/geolfrance"),
+
+    # Anciens travaux miniers. BDCavites recense explicitement les cavites
+    # *hors mines* ; les travaux miniers eux-memes relevent de Georisques, qui
+    # cartographie puits, galeries et emprises d'anciennes exploitations. Un
+    # secteur deja travaille par les anciens est la confirmation la plus
+    # directe qu'il y avait quelque chose a y prendre.
+    ("georisques", "https://www.georisques.gouv.fr/services"),
+    ("mapsref bdrisques", "http://mapsref.brgm.fr/wxs/risques/bdrisques"),
+
+    # Sandre : diffuseur de la BD TOPAGE, referentiel hydrographique national
+    # qui porte lui aussi les bassins versants topographiques. Voie de repli si
+    # la couche Geoplateforme ne convient pas.
+    ("sandre", "https://services.sandre.eaufrance.fr/geo/sandre"),
 ]
 
 # Couches Geoplateforme utiles au modele mais non encore exploitees.
@@ -296,6 +309,17 @@ PISTES_IGN = [
      "porte parfois l'ordre de Strahler, substitut de surface de bassin"),
     ("BDTOPO_V3:zone_d_habitation",
      "proximite du bati, indicateur d'acces et de gene"),
+
+    # Le bassin versant reel, au lieu de la loi de Hack et du demi-disque.
+    # Deux approximations grossieres du modele reposent sur son absence : la
+    # surface drainee, aujourd'hui deduite de la longueur du chevelu cumule, et
+    # l'amont regional, devine dans un demi-disque ouvert vers l'amont. Un
+    # polygone de bassin versant remplace les deux par la geometrie exacte, et
+    # sur le meme service, au meme format que le reste.
+    ("BDTOPO_V3:bassin_versant_topographique",
+     "LE bassin versant reel. Quels champs porte-t-il -- surface, code "
+     "hydrographique, lien vers le cours d'eau principal ? repond-il sur une "
+     "emprise de travail ?"),
 ]
 
 # Couches BRGM candidates pour la geochimie et les indices.
@@ -310,6 +334,22 @@ PISTES_BRGM_AUTRES = [
     ("https://geoservices.brgm.fr/risques", "NEOPAL_FAILLE",
      "failles neotectoniques. Quaternaires, donc SANS rapport avec les filons "
      "hercyniens qui portent l'or : sondee pour memoire, pas pour usage"),
+
+    # BD Charm-50 : la carte geologique harmonisee au 1/50 000, vectorisee.
+    # Le modele lit aujourd'hui LITHO_1M_SIMPLIFIEE, au millionieme -- douze
+    # polygones sur l'emprise du Salat la ou le 1/50 000 en donnerait des
+    # centaines. C'est la donnee qui decide de la classe lithologique, donc de
+    # la disponibilite, donc de tout le classement. Le point d'entree odmgm
+    # est annonce comme service de telechargement INSPIRE : il sert peut-etre
+    # ces couches, que le point d'entree "geologie" ne publie pas.
+    ("https://geoservices.brgm.fr/odmgm", "GEO050K_HARM_FGEOL",
+     "formations geologiques du 1/50 000 harmonise : hypothese de nom"),
+    ("https://geoservices.brgm.fr/odmgm", "GEO050K_HARM_S_FGEOL",
+     "idem, convention de nommage des livraisons departementales"),
+    ("https://geoservices.brgm.fr/odmgm", "CHARM50_FGEOL",
+     "idem, sous le nom court de la base"),
+    ("https://geoservices.brgm.fr/geologie", "GEO050K_HARM_FGEOL",
+     "et sur le point d'entree deja utilise, au cas ou"),
 ]
 
 PISTES_BRGM = [
