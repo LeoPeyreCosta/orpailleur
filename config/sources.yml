@@ -117,9 +117,12 @@ sources:
     actif: true
     url: "https://hubeau.eaufrance.fr/api/v2/qualite_rivieres/analyse_pc"
     parametre: "Arsenic"
-    page_size: 5000
+    page_size: 2000
     max_analyses: 20000
-    timeout_s: 30
+    # Le service rend des ReadTimeout des que l'emprise s'elargit. Trente
+    # secondes suffisaient sur les essais de la sonde, pas sur une emprise de
+    # travail complete.
+    timeout_s: 90
     # Un prelevement se fait depuis une berge, rarement sur l'axe leve par la
     # BD TOPO. Au-dela, on ne peut plus dire de quel cours d'eau l'echantillon
     # provient, et le rattacher au hasard serait pire que de l'ignorer.

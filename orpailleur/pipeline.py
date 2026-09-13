@@ -136,8 +136,16 @@ def run(cfg, bbox_wgs84, *, with_geology: bool = True, with_elevation: bool = Tr
         faults = geo_src.fetch_faults(cfg, bbox_large, projected)
         log.info("Acquisition des gites et anciennes mines...")
         occurrences = gites_src.fetch(cfg, bbox_contexte, projected)
+        # Emprise du RESEAU, non celle du contexte. Une analyse ne sert qu'une
+        # fois rattachee a une arete, a trois cents metres pres, et il n'y a
+        # d'aretes que dans l'emprise du reseau : tout ce qui est demande
+        # au-dela est jete apres coup. Le sondage a par ailleurs montre que le
+        # service rend des ReadTimeout sur les emprises larges, et l'emprise de
+        # contexte fait dix fois la surface de celle qu'il a passee sans
+        # broncher. Une donnee qu'on ne peut pas utiliser ne vaut pas de risquer
+        # celle qu'on peut.
         log.info("Acquisition de la geochimie des sediments...")
-        geochimie = geochimie_src.fetch(cfg, bbox_contexte, projected)
+        geochimie = geochimie_src.fetch(cfg, bbox_large, projected)
         log.info("Acquisition des bassins versants topographiques...")
         bassins = bassins_src.fetch(cfg, bbox_contexte, projected)
 
