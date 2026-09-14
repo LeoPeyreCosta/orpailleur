@@ -26,6 +26,7 @@ from orpailleur.scoring import criteria
 from orpailleur.config import Config
 from orpailleur.scoring import model
 from orpailleur import temoins as tm
+from orpailleur import terrain
 from orpailleur.sources.bassins import BassinsLayer
 from orpailleur.sources.geochimie import (MIN_STATIONS_FOND, GeochimieLayer,
                                           facteur_unite, note_utile)
@@ -501,6 +502,44 @@ def cas_temoins_orpaillage():
              "aucune coordonnee n'est ecrite de memoire : elles sont geocodees")
 
 
+def cas_fenetres_de_validation():
+    """Un groupe trop etale est scinde, jamais recadre.
+
+    Les emprises de validation sont derivees des temoins : chaque groupe de
+    temoins voisins definit une fenetre. Une premiere version recadrait sur le
+    milieu les groupes trop longs pour tenir dans une fenetre calculable -- ce
+    qui laissait dehors les temoins des extremites, qui manquaient au compte
+    sans que rien ne le signale. C'est la faute que ce projet a deja commise
+    trois fois sous d'autres formes : perdre en silence.
+    """
+    print("\nFenetres de validation sur le terrain")
+
+    def temoin(nom, lon, lat):
+        return tm.Temoin(nom, "Ariege", nom, "09", "o", "moyenne", "s", lon, lat)
+
+    # Quatre communes echelonnees sur une riviere, espacees de ~7 km : chainees
+    # par le regroupement, mais trop etendues pour une seule fenetre.
+    chaine = [temoin("A", 1.60, 43.05), temoin("B", 1.66, 43.10),
+              temoin("C", 1.72, 43.15), temoin("D", 1.78, 43.20)]
+    isole = temoin("Z", 7.79, 48.66)
+
+    groupes = terrain.grouper(chaine + [isole])
+    conserves = sum(len(g) for g in groupes)
+    verifier(conserves == 5,
+             f"aucun temoin perdu au decoupage ({conserves} sur 5)")
+    verifier(len(groupes) >= 3, f"la chaine est scindee ({len(groupes)} fenetres)")
+
+    for groupe in groupes:
+        bbox = terrain.emprise(groupe)
+        cote_km = max((bbox[2] - bbox[0]) * 81, (bbox[3] - bbox[1]) * 111)
+        verifier(cote_km < 30,
+                 f"la fenetre de {len(groupe)} temoin(s) reste calculable "
+                 f"({cote_km:.0f} km)")
+
+    verifier(all(t.lon is None for t in tm.charger()),
+             "le fichier livre n'a toujours aucune coordonnee ecrite a la main")
+
+
 def main() -> int:
     print("=" * 64)
     print("NON-REGRESSION — pannes constatees sur donnees reelles")
@@ -511,7 +550,7 @@ def main() -> int:
                 cas_largeur_des_plans_deau, cas_geochimie,
                 cas_critere_absent_nest_pas_nul,
                 cas_bassin_reel_plutot_que_demi_disque,
-                cas_temoins_orpaillage):
+                cas_temoins_orpaillage, cas_fenetres_de_validation):
         cas()
 
     print("\n" + "=" * 64)

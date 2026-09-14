@@ -100,6 +100,25 @@ def build_parser() -> argparse.ArgumentParser:
                        help="champ evalue. 'piegeage' par defaut : il ne doit rien "
                             "a la geologie, donc l'evaluation n'est pas circulaire")
 
+    terr = sub.add_parser(
+        "valider-terrain",
+        help="confronte le modele aux temoins d'orpaillage, sur des emprises "
+             "derivees de ces temoins")
+    terr.add_argument("--sortie", default="terrain.txt", help="fichier de rapport produit")
+    terr.add_argument("--dossier", default="front/data/terrain",
+                      help="dossier ou deposer les GeoJSON de chaque fenetre")
+    terr.add_argument("--temoins", default=None,
+                      help="fichier de temoins (defaut : config/temoins_orpaillage.csv)")
+    terr.add_argument("--champ", default="score",
+                      choices=["score", "piegeage", "disponibilite"],
+                      help="champ evalue")
+    terr.add_argument("--limite", type=int, default=None, metavar="N",
+                      help="n'analyser que les N groupes les plus fournis, pour "
+                           "un essai rapide")
+    terr.add_argument("--rapide", action="store_true",
+                      help="troncons de 500 m et sections en travers desactivees : "
+                           "environ trois fois plus rapide")
+
     sonde = sub.add_parser("sonder",
                            help="explore les couches WFS reellement disponibles et utilisables")
     sonde.add_argument("--sortie", default="sonde.txt", help="fichier de rapport produit")
@@ -127,6 +146,8 @@ def main(argv: list[str] | None = None) -> int:
         return _valider(args)
     if args.command == "controler":
         return _controler(cfg, args)
+    if args.command == "valider-terrain":
+        return _valider_terrain(cfg, args)
     return _analyse(cfg, args)
 
 
@@ -154,6 +175,24 @@ def _controler(cfg: Config, args) -> int:
           "par trois.\n")
 
     chemin = controle.executer(cfg, args.sortie, args.dossier, zones)
+    print(f"\n{chemin.read_text(encoding='utf-8')}")
+    print(f"Rapport ecrit dans : {chemin.resolve()}")
+    return 0
+
+
+def _valider_terrain(cfg: Config, args) -> int:
+    from . import terrain
+
+    if args.rapide:
+        cfg._data.setdefault("segmentation", {})["segment_length_m"] = 500.0
+        cfg._data["segmentation"]["sections_en_travers"] = False
+
+    print("Validation sur le terrain : les emprises sont derivees des temoins.")
+    print("Comptez deux a quatre minutes par fenetre ; --rapide divise ce temps")
+    print("par trois, et --limite N n'en analyse que N.\n")
+
+    chemin = terrain.executer(cfg, args.sortie, args.dossier, champ=args.champ,
+                              limite=args.limite, fichier_temoins=args.temoins)
     print(f"\n{chemin.read_text(encoding='utf-8')}")
     print(f"Rapport ecrit dans : {chemin.resolve()}")
     return 0
