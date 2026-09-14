@@ -1,0 +1,96 @@
+# Temoins d'orpaillage alluvionnaire : verite terrain pour la validation.
+#
+# POURQUOI CE FICHIER
+# La validation s'appuyait jusqu'ici sur les gites auriferes du BRGM, filtres
+# a moins de 60 m d'un cours d'eau -- sinon on validerait un modele d'or
+# filonien avec les gites filoniens qu'il a deja en entree. Or le BRGM
+# catalogue precisement des gites filoniens, a flanc de coteau : sur les
+# quatre zones de controle, UN SEUL temoin passait le filtre. Un rang median
+# calcule sur un point ne fonde rien.
+#
+# Les sites ci-dessous ont la propriete qui manquait : ils sont INDEPENDANTS
+# des entrees du modele (gites BRGM, lithologie, arsenic Hub'Eau), et ils
+# concernent l'or ALLUVIONNAIRE, qui est ce qu'on modelise.
+#
+# CE QU'ILS VALENT
+# La plupart viennent de la litterature d'orpaillage de loisir : guides,
+# associations, sites marchands. Ce n'est pas de la donnee scientifique. Elle
+# est imprecise -- a l'echelle d'une riviere ou d'un troncon entre deux
+# communes, pas d'un banc de graviers -- et personne ne l'a verifiee. La
+# colonne `fiabilite` dit ce qu'on peut en attendre :
+#
+#   haute    fait officiel ou historique : zone d'orpaillage autorisee par
+#            arrete, pratique attestee par des sources anciennes, trouvaille
+#            datee et localisee
+#   moyenne  troncon nomme entre deux reperes, cite de facon concordante par
+#            plusieurs sources independantes
+#   faible   riviere citee sans precision de troncon, ou source unique
+#
+# COMMENT S'EN SERVIR
+# Les coordonnees sont volontairement VIDES : les remplir de memoire
+# produirait de la fausse precision. La commande « valider --temoins » les
+# geocode a la commune via l'API Adresse, puis rattache chaque temoin au
+# troncon du cours d'eau NOMME le plus proche. Une precision kilometrique
+# suffit donc, puisque c'est le nom de la riviere qui fait le rattachement.
+#
+# COMPLETE-LE. Tes propres trouvailles valent mieux que tout ce qui suit :
+# elles sont precises, verifiees, et tu sais ce que tu y as reellement
+# ramasse. Ajoute des lignes, corrige les miennes, mets une fiabilite
+# « haute » sur ce que tu as vu de tes yeux. Vingt points changent la
+# validation ; cinquante lui donnent une courbe.
+#
+nom,cours_d_eau,commune,departement,nature,fiabilite,source,lon,lat
+# --- Ariege : le Salat est la seule riviere ou l'orpaillage est autorise ---
+Salat - barrage de Saint-Girons,Salat,Saint-Girons,09,zone_autorisee,haute,prospection-de-loisir.fr,,
+Salat - barrage de Prat-Bonrepaux,Salat,Prat-Bonrepaux,09,zone_autorisee,haute,prospection-de-loisir.fr,,
+Salat aval - vers Roquefort,Salat,Roquefort-sur-Garonne,31,orpaillage_atteste,moyenne,prospection-de-loisir.fr,,
+Salat amont - Seix,Salat,Seix,09,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Salat amont - Soueix,Salat,Soueix-Rogalle,09,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Arize aval du Mas-d'Azil,Arize,Le Mas-d'Azil,09,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Arize - La Bastide-de-Serou,Arize,La Bastide-de-Serou,09,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Ariege - Crampagna,Ariege,Crampagna,09,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Ariege - Varilhes,Ariege,Varilhes,09,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Ariege - Benagues,Ariege,Benagues,09,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Ariege - Pamiers,Ariege,Pamiers,09,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Ariege - Saverdun,Ariege,Saverdun,09,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Leze,Leze,Lezat-sur-Leze,09,orpaillage_loisir,faible,prospection-de-loisir.fr,,
+# --- Gard : premier departement aurifere de France ---
+Gardon d'Ales - pont de Lezan,Gardon d'Ales,Lezan,30,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Gardon d'Ales - Cardet,Gardon d'Ales,Cardet,30,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Gardon de Saint-Jean amont d'Anduze,Gardon de Saint-Jean,Saint-Jean-du-Gard,30,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Gardon d'Anduze,Gardon d'Anduze,Anduze,30,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Gardon de Mialet,Gardon de Mialet,Mialet,30,orpaillage_loisir,moyenne,goldlineorpaillage.fr,,
+Galeizon - Cendras,Galeizon,Cendras,30,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Galeizon - Saint-Paul-la-Coste,Galeizon,Saint-Paul-la-Coste,30,orpaillage_loisir,faible,prospection-de-loisir.fr,,
+Ceze,Ceze,Saint-Ambroix,30,orpaillage_loisir,moyenne,goldlineorpaillage.fr,,
+Luech,Luech,Genolhac,30,orpaillage_loisir,faible,prospection-de-loisir.fr,,
+Ganiere,Ganiere,Bessèges,30,orpaillage_loisir,faible,prospection-de-loisir.fr,,
+Vidourle,Vidourle,Sauve,30,orpaillage_loisir,faible,prospection-de-loisir.fr,,
+# --- Bretagne : triangle d'or du cisaillement sud-armoricain ---
+Triangle d'or - Mur-de-Bretagne,Oust,Mur-de-Bretagne,22,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Triangle d'or - Loudeac,Lie,Loudeac,22,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Pepite de 25 g - Pontivy 2001,Blavet,Pontivy,56,pepite_trouvee,haute,prospection-de-loisir.fr,,
+Evel - affluent du Blavet,Evel,Baud,56,orpaillage_loisir,moyenne,orpaillage.fr,,
+# --- Limousin : orpaillage medieval atteste ---
+Aurence - orpaillage medieval,Aurence,Limoges,87,orpaillage_atteste,haute,actus-limousin.fr,,
+Isle - draine le district de Saint-Yrieix,Isle,Saint-Yrieix-la-Perche,87,orpaillage_loisir,moyenne,orpaillage.fr,,
+Isle - Le Chalard,Isle,Le Chalard,87,orpaillage_loisir,moyenne,actus-limousin.fr,,
+Auvezere - Segur-le-Chateau,Auvezere,Segur-le-Chateau,19,orpaillage_loisir,moyenne,actus-limousin.fr,,
+Isle - Jumilhac-le-Grand,Isle,Jumilhac-le-Grand,24,orpaillage_loisir,moyenne,actus-limousin.fr,,
+Vezere,Vezere,Uzerche,19,orpaillage_atteste,moyenne,actus-limousin.fr,,
+# --- Massif central ---
+Allier - confluence de l'Alagnon,Allier,Bonnac,15,orpaillage_loisir,moyenne,orpaillage.fr,,
+Alagnon - Molompize,Alagnon,Molompize,15,orpaillage_loisir,moyenne,echosciences-auvergne.fr,,
+Jordanne,Jordanne,Aurillac,15,orpaillage_loisir,moyenne,orpaillage.fr,,
+Truyere - Chaudes-Aigues,Truyere,Chaudes-Aigues,15,orpaillage_loisir,moyenne,echosciences-auvergne.fr,,
+Cere - Saint-Illide,Cere,Saint-Illide,15,orpaillage_loisir,faible,echosciences-auvergne.fr,,
+Cere - Teissieres-les-Bouliès,Cere,Teissieres-les-Boulies,15,orpaillage_loisir,faible,echosciences-auvergne.fr,,
+Sioule,Sioule,Ebreuil,03,orpaillage_loisir,faible,goldlineorpaillage.fr,,
+Dore,Dore,Courpiere,63,orpaillage_loisir,faible,goldlineorpaillage.fr,,
+# --- Alpes et Est ---
+Arly - Albertville,Arly,Albertville,73,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Cheran,Cheran,Rumilly,74,orpaillage_loisir,faible,detectopia.fr,,
+Fier,Fier,Annecy,74,orpaillage_loisir,faible,detectopia.fr,,
+Doubs - Dole,Doubs,Dole,39,orpaillage_loisir,moyenne,detectopia.fr,,
+Loue,Loue,Quingey,25,orpaillage_loisir,moyenne,detectopia.fr,,
+Rhin - region de Strasbourg,Rhin,La Wantzenau,67,orpaillage_atteste,moyenne,prospection-de-loisir.fr,,

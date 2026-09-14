@@ -25,6 +25,7 @@ from orpailleur.pipeline import (_greffer_contexte, _mesurer_largeurs,
 from orpailleur.scoring import criteria
 from orpailleur.config import Config
 from orpailleur.scoring import model
+from orpailleur import temoins as tm
 from orpailleur.sources.bassins import BassinsLayer
 from orpailleur.sources.geochimie import (MIN_STATIONS_FOND, GeochimieLayer,
                                           facteur_unite, note_utile)
@@ -445,6 +446,61 @@ def cas_bassin_reel_plutot_que_demi_disque():
              "le bassin versant reel, lui, le trouve")
 
 
+class _FauxSegment:
+    def __init__(self, nom, y, score):
+        self.geometry = LineString([(0, y), (10_000, y)])
+        self.props = {"nom": nom}
+        self.metrics = {"score": score}
+
+
+def cas_temoins_orpaillage():
+    """Un temoin mal rattache est pire qu'un temoin perdu.
+
+    La validation par les gites du BRGM tourne a vide : un seul temoin sur les
+    quatre zones de controle. Les temoins d'orpaillage la remplacent, mais ils
+    ne sont connus qu'a la commune pres -- c'est donc le NOM du cours d'eau qui
+    fait le rattachement, et deux facons de se tromper ont ete trouvees a
+    l'essai.
+    """
+    print("\nTemoins d'orpaillage")
+
+    # 1. Comparer des sous-chaines rattachait « le Gard » au Gardon d'Anduze,
+    #    et aurait rattache « le Lez » a la Leze. On compare des mots entiers.
+    pieges = {("le Salat", "Salat"): True,
+              ("l'Ariège", "Ariege"): True,
+              ("le Gardon d'Anduze", "Gardon d'Anduze"): True,
+              ("le Gard", "Gardon d'Anduze"): False,
+              ("la Lèze", "Lez"): False,
+              ("le Gardon d'Alès", "Gardon d'Anduze"): False}
+    for (troncon, temoin), attendu in pieges.items():
+        obtenu = tm._memes_eaux(tm._normaliser(temoin), tm._normaliser(troncon))
+        verifier(obtenu == attendu,
+                 f"« {troncon} » {'reconnait' if attendu else 'ignore'} « {temoin} »")
+
+    # 2. Le repli par la distance rattachait l'Arize -- absente de l'emprise --
+    #    au Salat, qui passait la. Il ne doit viser qu'un troncon SANS nom.
+    segments = [_FauxSegment("le Salat", 0, 0.40), _FauxSegment(None, 200, 0.10)]
+    tm.transformer = lambda a, b: type("T", (), {"transform": staticmethod(lambda x, y: (x, y))})
+
+    arize = tm.Temoin("Arize", "Arize", "Le Mas-d'Azil", "09", "o", "moyenne", "s", 0.0, 0.0)
+    comptes = tm.rattacher([arize], segments, "EPSG:2154")
+    verifier(arize.segment is None and comptes["hors_emprise"] == 1,
+             "un temoin dont la riviere est absente n'est rattache a aucune autre")
+
+    salat = tm.Temoin("Salat", "Salat", "Saint-Girons", "09", "z", "haute", "s", 0.0, 0.0)
+    tm.rattacher([salat], segments, "EPSG:2154")
+    verifier(salat.segment is not None and salat.par_le_nom,
+             "mais un temoin dont la riviere est la est rattache par son nom")
+
+    # 3. Le fichier livre doit rester lisible et complet.
+    liste = tm.charger()
+    verifier(len(liste) >= 20, f"le fichier de temoins en compte {len(liste)}")
+    verifier(all(t.cours_d_eau and t.commune and t.departement for t in liste),
+             "chaque temoin porte un cours d'eau, une commune et un departement")
+    verifier(all(t.lon is None for t in liste),
+             "aucune coordonnee n'est ecrite de memoire : elles sont geocodees")
+
+
 def main() -> int:
     print("=" * 64)
     print("NON-REGRESSION — pannes constatees sur donnees reelles")
@@ -454,7 +510,8 @@ def main() -> int:
                 cas_contexte_amont, cas_classement_lithologique,
                 cas_largeur_des_plans_deau, cas_geochimie,
                 cas_critere_absent_nest_pas_nul,
-                cas_bassin_reel_plutot_que_demi_disque):
+                cas_bassin_reel_plutot_que_demi_disque,
+                cas_temoins_orpaillage):
         cas()
 
     print("\n" + "=" * 64)

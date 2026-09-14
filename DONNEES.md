@@ -316,6 +316,48 @@ hydrographique). Gratuit à essayer, mais la couverture est bénévole donc
 inégale, et rien ne garantit qu'un chantier alluvionnaire antique soit
 cartographié. À tenter en complément, jamais comme source principale.
 
+### 10. Témoins d'orpaillage — **la seule vérité terrain non circulaire**
+
+*Rassemblés le 14/09/2026 : `config/temoins_orpaillage.csv`, 48 sites.*
+
+La validation par les gîtes du BRGM tourne à vide. Elle ne retient comme témoin
+alluvionnaire qu'un gîte aurifère à moins de 60 m d'un cours d'eau — sans ce
+filtre, on validerait un modèle d'or filonien avec les gîtes filoniens qu'il a
+déjà en entrée. Or le BRGM catalogue précisément des gîtes filoniens, à flanc
+de coteau : **sur les quatre zones de contrôle, un seul témoin passe le
+filtre**, et un rang médian calculé sur un point ne fonde rien.
+
+Les sites d'orpaillage ont la propriété qui manquait : ils sont indépendants
+des entrées du modèle, et portent sur l'or *alluvionnaire*.
+
+| Région | Cours d'eau retenus |
+|---|---|
+| Ariège | Salat (zone autorisée Saint-Girons–Prat-Bonrepaux), Arize, Ariège, Lèze |
+| Gard | Gardons d'Alès, d'Anduze, de Mialet, de Saint-Jean ; Galeizon, Cèze, Luech, Ganière, Vidourle |
+| Bretagne | triangle d'or Mûr-de-Bretagne / Loudéac / Pontivy : Oust, Lié, Blavet, Evel |
+| Limousin | Aurence (orpaillage médiéval attesté), Isle, Auvézère, Vézère |
+| Massif central | Allier, Alagnon, Jordanne, Truyère, Cère, Sioule, Dore |
+| Alpes et Est | Arly, Chéran, Fier, Doubs, Loue, Rhin |
+
+**Ce qu'ils valent.** Pour l'essentiel de la littérature d'orpaillage de
+loisir : guides, associations, sites marchands. Imprécis — à l'échelle d'une
+rivière ou d'un tronçon entre deux communes — et non vérifiés. La colonne
+`fiabilite` gradue : *haute* pour un fait officiel ou historique (zone
+autorisée par arrêté, pratique attestée, trouvaille datée), *moyenne* pour un
+tronçon nommé cité de façon concordante, *faible* pour une rivière citée sans
+précision.
+
+**Pas de coordonnées dans le fichier** : les écrire de mémoire produirait de la
+fausse précision. `valider --temoins` géocode à la commune via l'API Adresse,
+puis rattache chaque témoin au tronçon du **cours d'eau nommé** le plus proche.
+C'est le nom qui fait le travail que la coordonnée ne peut pas faire.
+
+Deux pièges trouvés à l'essai et corrigés : comparer des sous-chaînes
+rattachait « le Gard » au Gardon d'Anduze ; et le repli par la distance
+rattachait l'Arize, absente de l'emprise, au Salat qui passait là. Un témoin
+mal rattaché fausse la validation dans le sens le plus insidieux — il la fait
+paraître bonne.
+
 ---
 
 ## Écartées, et pourquoi

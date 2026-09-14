@@ -90,6 +90,11 @@ def build_parser() -> argparse.ArgumentParser:
     valid.add_argument("--entree", required=True, help="GeoJSON produit par 'analyser'")
     valid.add_argument("--gites", default=None,
                        help="couche des gites (defaut : <entree>-gites.geojson)")
+    valid.add_argument("--temoins", nargs="?", const="", default=None,
+                       metavar="CSV",
+                       help="confronte aussi le modele aux temoins d'orpaillage "
+                            "(defaut : config/temoins_orpaillage.csv). C'est la "
+                            "seule verite terrain independante des entrees du modele")
     valid.add_argument("--champ", default="piegeage",
                        choices=["piegeage", "score", "disponibilite"],
                        help="champ evalue. 'piegeage' par defaut : il ne doit rien "
@@ -174,7 +179,27 @@ def _valider(args) -> int:
         print(f"Evaluation impossible : {exc}", file=sys.stderr)
         return 1
     print(validation.rendre(resultat))
+
+    if args.temoins is not None:
+        print()
+        print(_confronter_temoins(entree, args.temoins or None, args.champ))
     return 0
+
+
+def _confronter_temoins(entree: Path, fichier: str | None, champ: str) -> str:
+    """Confronte le modele aux temoins d'orpaillage, seule verite terrain
+    independante de ses propres entrees."""
+    from . import temoins as tm
+
+    liste = tm.charger(fichier)
+    manquants = sum(1 for t in liste if t.lon is None or t.lat is None)
+    if manquants:
+        print(f"Geocodage de {manquants} temoin(s) a la commune...", file=sys.stderr)
+        tm.geocoder(liste)
+
+    segments = tm.charger_segments(entree)
+    comptes = tm.rattacher(liste, segments, "EPSG:2154")
+    return tm.rendre(tm.evaluer(liste, segments, champ=champ), comptes)
 
 
 def _sonder(args) -> int:
