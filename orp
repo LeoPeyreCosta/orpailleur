@@ -4,33 +4,85 @@
 #
 #   ./orp sonder --sortie sonde.txt
 #   ./orp analyser --bbox 1.14,45.44,1.27,45.52 --sortie front/data/zone.geojson
-#   ./orp valider --entree front/data/zone.geojson
+#   ./orp valider --entree front/data/zone.geojson --temoins
 #
-# Trouve l'interpreteur du projet tout seul : plus besoin d'activer
-# l'environnement virtuel, ni de se souvenir si la commande s'appelle "python"
-# ou "python3" sur cette machine. Le nom est court parce qu'on le tape souvent,
-# et distinct du package "orpailleur" avec lequel il coexiste dans ce dossier.
+# Trouve l'interpreteur du projet tout seul, et le fabrique s'il manque : plus
+# besoin d'activer l'environnement virtuel, ni de se souvenir si la commande
+# s'appelle "python" ou "python3" sur cette machine. Le nom est court parce
+# qu'on le tape souvent, et distinct du package "orpailleur" avec lequel il
+# coexiste dans ce dossier.
+#
+# L'environnement virtuel n'est pas versionne -- il contient des binaires
+# compiles pour une machine donnee. Un clone neuf n'en a donc aucun, et une
+# mise a jour de Python casse celui qui existe en laissant un lien mort vers
+# l'interpreteur disparu. Les deux cas se reglent ici, sans rien demander.
+#
+# Tous les messages d'installation vont sur la sortie d'erreur : la sortie
+# standard reste celle de la commande, pour qu'un « ./orp valider > rapport »
+# ne recolte pas de bavardage.
 
 set -u
-cd "$(dirname "$0")" || { echo "Dossier du projet introuvable."; exit 1; }
+cd "$(dirname "$0")" || { echo "Dossier du projet introuvable." >&2; exit 1; }
 
-for candidat in .venv/bin/python .venv/Scripts/python.exe venv/bin/python; do
-  if [ -x "$candidat" ]; then
-    exec "$candidat" -m orpailleur.cli "$@"
-  fi
+VENV=".venv"
+REQUIS="import shapely, pyproj, yaml, requests"
+
+note() { echo "  $*" >&2; }
+echec() { echo "" >&2; echo "  $*" >&2; echo "" >&2; exit 1; }
+
+# Un environnement deja pret : le cas courant, aucun message.
+if [ -x "$VENV/bin/python" ] && "$VENV/bin/python" -c "$REQUIS" >/dev/null 2>&1; then
+  exec "$VENV/bin/python" -m orpailleur.cli "$@"
+fi
+
+# Un interpreteur systeme suffit-il ? Utile aux installations ou les
+# dependances sont deja presentes a l'echelle du systeme.
+if [ ! -e "$VENV" ]; then
+  for candidat in python3 python; do
+    if command -v "$candidat" >/dev/null 2>&1 \
+       && "$candidat" -c "$REQUIS" >/dev/null 2>&1; then
+      exec "$candidat" -m orpailleur.cli "$@"
+    fi
+  done
+fi
+
+# --------------------------------------------------------------- reparation
+
+# La version est comparee comme un seul entier (3.11 -> 311) : decouper en
+# deux champs imposerait « set -- », qui ecraserait les arguments de la
+# commande que ce script doit transmettre.
+PYTHON=""
+for candidat in python3.12 python3.11 python3.10 python3 python; do
+  command -v "$candidat" >/dev/null 2>&1 || continue
+  version=$("$candidat" -c 'import sys; print(sys.version_info[0] * 100 + sys.version_info[1])' 2>/dev/null) || continue
+  case "$version" in (*[!0-9]*|"") continue ;; esac
+  if [ "$version" -ge 309 ]; then PYTHON="$candidat"; break; fi
 done
+[ -n "$PYTHON" ] || echec "Python 3.9 ou plus recent est introuvable.
+  Installez-le depuis https://www.python.org/downloads/ puis relancez."
 
-# Pas d'environnement virtuel : reste-t-il un interpreteur utilisable ?
-for candidat in python3 python; do
-  if command -v "$candidat" >/dev/null 2>&1 \
-     && "$candidat" -c "import shapely, pyproj, yaml, requests" >/dev/null 2>&1; then
-    exec "$candidat" -m orpailleur.cli "$@"
-  fi
-done
+if [ ! -e "$VENV" ]; then
+  note "Environnement Python absent : creation (premier lancement de ce clone)."
+  "$PYTHON" -m venv "$VENV" || echec "Creation de l'environnement Python impossible."
+elif [ ! -x "$VENV/bin/python" ]; then
+  # Cas typique d'une mise a jour de Python : le lien vers l'interpreteur de
+  # base ne pointe plus sur rien. Rien a sauver, on refait.
+  note "Environnement Python casse (mise a jour de Python ?) : reconstruction."
+  "$PYTHON" -m venv --clear "$VENV" || echec "Reconstruction de l'environnement impossible."
+fi
 
-echo "Environnement Python introuvable ou incomplet."
-echo ""
-echo "Double-cliquez « Lancer Orpailleur.command » une fois : il installe tout."
-echo "Ou bien, dans un terminal :"
-echo "    python3 -m venv .venv && .venv/bin/pip install -r requirements.txt"
-exit 1
+if ! "$VENV/bin/python" -c "$REQUIS" >/dev/null 2>&1; then
+  note "Installation des dependances (une a deux minutes)..."
+  "$VENV/bin/python" -m pip install --quiet --upgrade pip >/dev/null 2>&1
+  "$VENV/bin/python" -m pip install --quiet -r requirements.txt >&2 \
+    || echec "Installation des dependances impossible.
+  Essayez a la main pour voir l'erreur complete :
+      $VENV/bin/python -m pip install -r requirements.txt"
+  note "Dependances installees."
+fi
+
+"$VENV/bin/python" -c "$REQUIS" >/dev/null 2>&1 || echec \
+  "L'environnement reste incomplet apres installation.
+  Voir le detail :  $VENV/bin/python -c '$REQUIS'"
+
+exec "$VENV/bin/python" -m orpailleur.cli "$@"
