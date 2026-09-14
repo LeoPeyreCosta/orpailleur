@@ -288,21 +288,26 @@ def rattacher(temoins: Sequence[Temoin], segments, projected_crs: str) -> dict[s
 def _diagnostiquer(point, geometries, noms, segments, cle: str) -> str:
     """Dit POURQUOI un temoin n'a pas trouve son cours d'eau.
 
-    Compter les echecs n'apprend rien. « Deux temoins sans troncon du bon
-    cours d'eau » a coute deux allers-retours pour finir par decouvrir que la
-    BD TOPO ne portait tout simplement pas le nom cherche dans la fenetre. On
-    nomme donc ce qu'on a trouve a la place, ce qui distingue les trois causes
-    possibles : geocodage trop loin, toponyme different, riviere absente.
+    Compter les echecs n'apprend rien. « Deux temoins sans troncon du bon cours
+    d'eau » a coute deux allers-retours pour finir par decouvrir que la BD TOPO
+    nommait la riviere autrement.
+
+    On liste les cours d'eau NOMMES les plus proches, et non le troncon le plus
+    proche : a Mialet, le plus proche etait le « Ruisseau des Gardies » a 28 m,
+    un fosse qui n'apprenait rien, tandis que le toponyme cherche se trouvait
+    quelques centaines de metres plus loin. Trois noms suffisent a reconnaitre
+    la riviere et a corriger le fichier de temoins.
 
     Le parcours est complet plutot qu'indexe : il ne concerne que les temoins
     deja en echec, une poignee par fenetre.
     """
     homonyme, d_homonyme = None, float("inf")
-    proche, d_proche = None, float("inf")
+    par_nom: dict[str, float] = {}
     for idx, geometrie in enumerate(geometries):
         distance = geometrie.distance(point)
-        if distance < d_proche:
-            proche, d_proche = idx, distance
+        brut = (segments[idx].props or {}).get("nom")
+        if brut and distance < par_nom.get(brut, float("inf")):
+            par_nom[brut] = distance
         if distance < d_homonyme and _memes_eaux(cle, noms[idx]):
             homonyme, d_homonyme = idx, distance
 
@@ -310,11 +315,17 @@ def _diagnostiquer(point, geometries, noms, segments, cle: str) -> str:
         return (f"« {cle} » est bien dans la fenetre, mais a "
                 f"{d_homonyme / 1000:.1f} km du point geocode "
                 f"(limite {RAYON_NOMME_M / 1000:.0f} km) : commune mal placee")
-    if proche is None:
-        return "aucun troncon dans la fenetre"
-    nom_proche = (segments[proche].props or {}).get("nom") or "cours d'eau sans nom"
-    return (f"aucun troncon nomme « {cle} » dans la fenetre ; le plus proche "
-            f"du point est « {nom_proche} », a {d_proche:.0f} m")
+    if not par_nom:
+        return "aucun cours d'eau nomme dans la fenetre"
+
+    proches = sorted(par_nom.items(), key=lambda couple: couple[1])[:3]
+    liste = ", ".join(f"« {nom} » a {_distance_lisible(d)}" for nom, d in proches)
+    return (f"aucun troncon nomme « {cle} » dans la fenetre. Nommes les plus "
+            f"proches du point : {liste}")
+
+
+def _distance_lisible(metres: float) -> str:
+    return f"{metres:.0f} m" if metres < 1000 else f"{metres / 1000:.1f} km"
 
 
 def _memes_eaux(cle: str, nom_troncon: str) -> bool:

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+import textwrap
 import time
 import traceback
 from pathlib import Path
@@ -220,7 +221,10 @@ def executer(cfg, chemin: str | Path, dossier_sorties: str | Path,
             # toponyme BD TOPO different de celui du fichier de temoins.
             for perdu in groupe:
                 if perdu.segment is None and perdu.echec:
-                    lignes.append(f"      [perdu] {perdu.nom[:38]:<38} {perdu.echec}")
+                    lignes.append(f"      [perdu] {perdu.nom}")
+                    lignes += textwrap.wrap(perdu.echec, LARGEUR - 14,
+                                            initial_indent=" " * 14,
+                                            subsequent_indent=" " * 14)
 
             faites += 1
             _ecrire()

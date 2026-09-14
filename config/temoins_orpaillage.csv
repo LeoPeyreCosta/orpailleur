@@ -26,6 +26,19 @@
 #            plusieurs sources independantes
 #   faible   riviere citee sans precision de troncon, ou source unique
 #
+# LA COLONNE `cours_d_eau` PORTE LE TOPONYME DE L'IGN
+# C'est elle, et elle seule, qui fait le rattachement : elle doit donc porter
+# le nom que la BD TOPO emploie, pas celui des guides. Les deux different plus
+# souvent qu'on ne croit. La BD TOPO nomme « le Gard » toute la section que
+# les orpailleurs appellent Gardon d'Anduze -- et le SANDRE lui donne raison.
+# Trois temoins ont ete perdus pour cette raison, dont deux que j'avais en
+# outre places sur le mauvais Gardon : Lezan et Cardet sont sur le Gardon
+# d'Anduze, pas sur celui d'Ales. Le nom parlant va dans la colonne `nom`.
+#
+# Inutile de deviner : quand un temoin n'est pas rattache, le rapport de
+# « valider-terrain » nomme les trois cours d'eau les plus proches du point.
+# Le toponyme a ecrire ici s'y lit directement.
+#
 # COMMENT S'EN SERVIR
 # Les coordonnees sont volontairement VIDES : les remplir de memoire
 # produirait de la fausse precision. La commande « valider --temoins » les
@@ -55,10 +68,10 @@ Ariege - Pamiers,Ariege,Pamiers,09,orpaillage_loisir,moyenne,prospection-de-lois
 Ariege - Saverdun,Ariege,Saverdun,09,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
 Leze,Leze,Lezat-sur-Leze,09,orpaillage_loisir,faible,prospection-de-loisir.fr,,
 # --- Gard : premier departement aurifere de France ---
-Gardon d'Ales - pont de Lezan,Gardon d'Ales,Lezan,30,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
-Gardon d'Ales - Cardet,Gardon d'Ales,Cardet,30,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Gardon d'Anduze - pont de Lezan,Gard,Lezan,30,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Gardon d'Anduze - Cardet,Gard,Cardet,30,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
 Gardon de Saint-Jean amont d'Anduze,Gardon de Saint-Jean,Saint-Jean-du-Gard,30,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
-Gardon d'Anduze,Gardon d'Anduze,Anduze,30,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
+Gardon d'Anduze - Anduze,Gard,Anduze,30,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
 Gardon de Mialet,Gardon de Mialet,Mialet,30,orpaillage_loisir,moyenne,goldlineorpaillage.fr,,
 Galeizon - Cendras,Galeizon,Cendras,30,orpaillage_loisir,moyenne,prospection-de-loisir.fr,,
 Galeizon - Saint-Paul-la-Coste,Galeizon,Saint-Paul-la-Coste,30,orpaillage_loisir,faible,prospection-de-loisir.fr,,
