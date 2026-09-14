@@ -93,6 +93,9 @@ class Temoin:
     par_le_nom: bool = False
     rang: float | None = None
     note: float | None = None
+    # Pourquoi ce temoin n'a pas trouve son cours d'eau. Un compte d'echecs
+    # n'apprend rien : il faut savoir ce qu'on a trouve a la place.
+    echec: str | None = None
 
     @property
     def cle_cours_d_eau(self) -> str:
@@ -204,10 +207,18 @@ def rattacher(temoins: Sequence[Temoin], segments, projected_crs: str) -> dict[s
     """Rattache chaque temoin au troncon du cours d'eau nomme le plus proche.
 
     Le rattachement par le nom est ce qui rend exploitable une position connue
-    a la commune pres. A defaut de nom concordant, on se rabat sur le troncon
-    le plus proche, mais dans un rayon bien plus serre : sans le nom, rien ne
-    garantit qu'il s'agisse du bon cours d'eau, et un temoin mal rattache est
-    pire qu'un temoin perdu.
+    a la commune pres. A defaut de nom concordant, le repli est etroit : il
+    faut que le troncon le plus proche de tous soit a la fois sans nom et a
+    moins de RAYON_ANONYME_M, ce qui revient a dire que le cours d'eau qui
+    passe la n'est pas nomme par la BD TOPO. Toute formulation plus souple
+    rattache le temoin au premier ruisseau venu, et un temoin mal rattache est
+    pire qu'un temoin perdu -- il fausse la validation dans le sens qui la
+    flatte.
+
+    Les temoins non rattaches repartent avec un `echec` qui dit ce qu'on a
+    trouve a leur place : sans cela, un simple compte oblige a rouvrir les
+    GeoJSON a la main pour savoir si c'est le geocodage ou le toponyme qui a
+    manque.
     """
     comptes = {"par_le_nom": 0, "par_la_distance": 0, "sans_coordonnees": 0,
                "hors_emprise": 0}
@@ -220,8 +231,10 @@ def rattacher(temoins: Sequence[Temoin], segments, projected_crs: str) -> dict[s
     noms = [_normaliser((s.props or {}).get("nom")) for s in segments]
 
     for temoin in temoins:
+        temoin.echec = None
         if temoin.lon is None or temoin.lat is None:
             comptes["sans_coordonnees"] += 1
+            temoin.echec = "pas de coordonnees : geocodage en echec"
             continue
         x, y = tr.transform(temoin.lon, temoin.lat)
         point = Point(x, y)
@@ -249,6 +262,14 @@ def rattacher(temoins: Sequence[Temoin], segments, projected_crs: str) -> dict[s
         # soit : l'Arize se retrouvait rattachee au Salat. Un temoin mal
         # rattache est pire qu'un temoin perdu, parce qu'il fausse la
         # validation dans le sens qui la flatte.
+        # La condition est volontairement forte : le troncon le PLUS PROCHE DE
+        # TOUS doit etre sans nom. Autrement dit « ce qui passe ici n'a pas de
+        # nom », et non « il existe un anonyme dans les parages ». Chercher le
+        # plus proche parmi les seuls anonymes paraissait plus fidele a
+        # l'intention, et rattachait l'Arize -- absente de l'emprise -- au
+        # premier ruisseau venu a 200 m du centre du village. Un temoin mal
+        # rattache est pire qu'un temoin perdu : voir le cas de regression
+        # « un temoin dont la riviere est absente ».
         idx = arbre.nearest(point)
         if idx is not None:
             idx = int(idx)
@@ -258,8 +279,42 @@ def rattacher(temoins: Sequence[Temoin], segments, projected_crs: str) -> dict[s
                 temoin.distance_m = distance
                 comptes["par_la_distance"] += 1
                 continue
+
         comptes["hors_emprise"] += 1
+        temoin.echec = _diagnostiquer(point, geometries, noms, segments, cle)
     return comptes
+
+
+def _diagnostiquer(point, geometries, noms, segments, cle: str) -> str:
+    """Dit POURQUOI un temoin n'a pas trouve son cours d'eau.
+
+    Compter les echecs n'apprend rien. « Deux temoins sans troncon du bon
+    cours d'eau » a coute deux allers-retours pour finir par decouvrir que la
+    BD TOPO ne portait tout simplement pas le nom cherche dans la fenetre. On
+    nomme donc ce qu'on a trouve a la place, ce qui distingue les trois causes
+    possibles : geocodage trop loin, toponyme different, riviere absente.
+
+    Le parcours est complet plutot qu'indexe : il ne concerne que les temoins
+    deja en echec, une poignee par fenetre.
+    """
+    homonyme, d_homonyme = None, float("inf")
+    proche, d_proche = None, float("inf")
+    for idx, geometrie in enumerate(geometries):
+        distance = geometrie.distance(point)
+        if distance < d_proche:
+            proche, d_proche = idx, distance
+        if distance < d_homonyme and _memes_eaux(cle, noms[idx]):
+            homonyme, d_homonyme = idx, distance
+
+    if homonyme is not None:
+        return (f"« {cle} » est bien dans la fenetre, mais a "
+                f"{d_homonyme / 1000:.1f} km du point geocode "
+                f"(limite {RAYON_NOMME_M / 1000:.0f} km) : commune mal placee")
+    if proche is None:
+        return "aucun troncon dans la fenetre"
+    nom_proche = (segments[proche].props or {}).get("nom") or "cours d'eau sans nom"
+    return (f"aucun troncon nomme « {cle} » dans la fenetre ; le plus proche "
+            f"du point est « {nom_proche} », a {d_proche:.0f} m")
 
 
 def _memes_eaux(cle: str, nom_troncon: str) -> bool:

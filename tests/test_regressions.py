@@ -488,6 +488,19 @@ def cas_temoins_orpaillage():
     verifier(arize.segment is None and comptes["hors_emprise"] == 1,
              "un temoin dont la riviere est absente n'est rattache a aucune autre")
 
+    # 2 bis. Un temoin perdu doit dire POURQUOI. Le rapport n'annoncait qu'un
+    #        compte : « deux temoins sans troncon du bon cours d'eau » a coute
+    #        deux allers-retours et l'ouverture des GeoJSON a la main pour
+    #        decouvrir que la BD TOPO ne portait pas le nom cherche.
+    verifier(bool(arize.echec) and "Salat" in (arize.echec or ""),
+             "et il dit ce qu'on a trouve a sa place")
+
+    loin = [_FauxSegment("l'Arize", 20_000, 0.40)]
+    egaree = tm.Temoin("Arize", "Arize", "Le Mas-d'Azil", "09", "o", "moyenne", "s", 0.0, 0.0)
+    tm.rattacher([egaree], loin, "EPSG:2154")
+    verifier(egaree.segment is None and "commune mal placee" in (egaree.echec or ""),
+             "une riviere presente mais hors de portee est distinguee d'une absente")
+
     salat = tm.Temoin("Salat", "Salat", "Saint-Girons", "09", "z", "haute", "s", 0.0, 0.0)
     tm.rattacher([salat], segments, "EPSG:2154")
     verifier(salat.segment is not None and salat.par_le_nom,

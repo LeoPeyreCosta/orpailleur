@@ -214,9 +214,13 @@ def executer(cfg, chemin: str | Path, dossier_sorties: str | Path,
             lignes.append(
                 f"  {titre[:46]:<46}{len(segments):>6} troncons  "
                 f"{len(rattaches)}/{len(groupe)} temoin(s)  {time.time() - debut:>4.0f} s")
-            if comptes["hors_emprise"]:
-                lignes.append(f"      {comptes['hors_emprise']} temoin(s) sans troncon "
-                              "du bon cours d'eau dans la fenetre")
+            # Nommer les temoins perdus, et dire ce qu'on a trouve a leur
+            # place. Un simple compte oblige a rouvrir les GeoJSON a la main
+            # pour comprendre, et ne distingue pas un geocodage rate d'un
+            # toponyme BD TOPO different de celui du fichier de temoins.
+            for perdu in groupe:
+                if perdu.segment is None and perdu.echec:
+                    lignes.append(f"      [perdu] {perdu.nom[:38]:<38} {perdu.echec}")
 
             faites += 1
             _ecrire()
