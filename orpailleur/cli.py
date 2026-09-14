@@ -189,7 +189,9 @@ def _valider_terrain(cfg: Config, args) -> int:
 
     print("Validation sur le terrain : les emprises sont derivees des temoins.")
     print("Comptez deux a quatre minutes par fenetre ; --rapide divise ce temps")
-    print("par trois, et --limite N n'en analyse que N.\n")
+    print("par trois, et --limite N n'en analyse que N.")
+    print(f"Le rapport « {args.sortie} » est reecrit apres CHAQUE fenetre : une")
+    print("coupure ou un Ctrl-C laisse le resultat partiel sur le disque.\n")
 
     chemin = terrain.executer(cfg, args.sortie, args.dossier, champ=args.champ,
                               limite=args.limite, fichier_temoins=args.temoins)

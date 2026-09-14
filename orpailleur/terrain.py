@@ -159,48 +159,74 @@ def executer(cfg, chemin: str | Path, dossier_sorties: str | Path,
               "groupe de temoins voisins definit une fenetre, et les rangs se",
               f"cumulent. Champ evalue : « {champ} ».", ""]
 
+    chemin = Path(chemin)
     retenus: list[tm.Temoin] = []
     echecs = 0
-    for rang_groupe, groupe in enumerate(groupes, 1):
-        bbox = emprise(groupe)
-        rivieres = sorted({t.cours_d_eau for t in groupe})
-        titre = ", ".join(rivieres[:3]) + ("..." if len(rivieres) > 3 else "")
-        debut = time.time()
-        log.info("Fenetre %d/%d : %s (%d temoin(s))",
-                 rang_groupe, len(groupes), titre, len(groupe))
+    faites = 0
 
-        try:
-            resultat = pipeline.run(cfg, bbox)
-        except Exception as exc:  # noqa: BLE001 - une fenetre en echec ne doit
-            echecs += 1           # pas arreter les autres
-            lignes.append(f"  [ECHEC] {titre} : {type(exc).__name__}: {str(exc)[:90]}")
-            log.debug("%s", traceback.format_exc())
-            continue
+    def _ecrire(interrompu: bool = False) -> None:
+        """Depose sur le disque le rapport de ce qui est deja analyse.
 
-        segments = resultat["segments"]
-        cle = f"terrain-{rang_groupe:02d}"
-        export.write(dossier / f"{cle}.geojson", segments, resultat["projected_crs"],
-                     cfg.weights, bbox=bbox,
-                     threshold=float(cfg.get("scoring.target_threshold", 0.30)))
+        Appele apres CHAQUE fenetre. Une passe complete sur la cinquantaine de
+        temoins demande des heures, dont l'essentiel a attendre des services
+        publics : un rapport qui ne s'ecrirait qu'a la derniere ligne serait un
+        rapport qu'une coupure de reseau, une mise en veille ou un Ctrl-C fait
+        disparaitre en entier, fenetres deja calculees comprises.
+        """
+        fin = ["", "=" * LARGEUR, "RESULTAT".center(LARGEUR), "=" * LARGEUR, ""]
+        if faites < len(groupes):
+            fin += [f"  {'Passage interrompu' if interrompu else 'Passage en cours'} : "
+                    f"{faites} fenetre(s) analysee(s) sur {len(groupes)}.",
+                    "  Resultat PARTIEL.", ""]
+        fin += _rendre(retenus, echecs)
+        chemin.write_text("\n".join(lignes + fin) + "\n", encoding="utf-8")
 
-        comptes = tm.rattacher(groupe, segments, resultat["projected_crs"])
-        tm.evaluer(groupe, segments, champ=champ)
-        rattaches = [t for t in groupe if t.rang is not None]
-        retenus.extend(rattaches)
+    try:
+        for rang_groupe, groupe in enumerate(groupes, 1):
+            bbox = emprise(groupe)
+            rivieres = sorted({t.cours_d_eau for t in groupe})
+            titre = ", ".join(rivieres[:3]) + ("..." if len(rivieres) > 3 else "")
+            debut = time.time()
+            log.info("Fenetre %d/%d : %s (%d temoin(s))",
+                     rang_groupe, len(groupes), titre, len(groupe))
 
-        lignes.append(
-            f"  {titre[:46]:<46}{len(segments):>6} troncons  "
-            f"{len(rattaches)}/{len(groupe)} temoin(s)  {time.time() - debut:>4.0f} s")
-        if comptes["hors_emprise"]:
-            lignes.append(f"      {comptes['hors_emprise']} temoin(s) sans troncon "
-                          "du bon cours d'eau dans la fenetre")
+            try:
+                resultat = pipeline.run(cfg, bbox)
+            except Exception as exc:  # noqa: BLE001 - une fenetre en echec ne doit
+                echecs += 1           # pas arreter les autres
+                faites += 1
+                lignes.append(f"  [ECHEC] {titre} : {type(exc).__name__}: {str(exc)[:90]}")
+                log.debug("%s", traceback.format_exc())
+                _ecrire()
+                continue
 
-    lignes += ["", "=" * LARGEUR, "RESULTAT".center(LARGEUR), "=" * LARGEUR, ""]
-    lignes += _rendre(retenus, echecs)
-    lignes.append("")
+            segments = resultat["segments"]
+            cle = f"terrain-{rang_groupe:02d}"
+            export.write(dossier / f"{cle}.geojson", segments, resultat["projected_crs"],
+                         cfg.weights, bbox=bbox,
+                         threshold=float(cfg.get("scoring.target_threshold", 0.30)))
 
-    chemin = Path(chemin)
-    chemin.write_text("\n".join(lignes) + "\n", encoding="utf-8")
+            comptes = tm.rattacher(groupe, segments, resultat["projected_crs"])
+            tm.evaluer(groupe, segments, champ=champ)
+            rattaches = [t for t in groupe if t.rang is not None]
+            retenus.extend(rattaches)
+
+            lignes.append(
+                f"  {titre[:46]:<46}{len(segments):>6} troncons  "
+                f"{len(rattaches)}/{len(groupe)} temoin(s)  {time.time() - debut:>4.0f} s")
+            if comptes["hors_emprise"]:
+                lignes.append(f"      {comptes['hors_emprise']} temoin(s) sans troncon "
+                              "du bon cours d'eau dans la fenetre")
+
+            faites += 1
+            _ecrire()
+    except KeyboardInterrupt:
+        log.warning("Interruption demandee apres %d fenetre(s) : le rapport "
+                    "partiel reste sur le disque.", faites)
+        _ecrire(interrompu=True)
+        return chemin
+
+    _ecrire()
     return chemin
 
 
