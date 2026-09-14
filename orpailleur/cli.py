@@ -165,7 +165,20 @@ def _valider(args) -> int:
     entree = Path(args.entree)
     gites = Path(args.gites) if args.gites else entree.with_name(entree.stem + "-gites.geojson")
     if not entree.exists():
-        print(f"Fichier de resultats introuvable : {entree}", file=sys.stderr)
+        # Les GeoJSON d'analyse ne sont pas versionnes : ils sont volumineux et
+        # propres a chaque emprise. Un clone neuf n'en a donc aucun, et c'est
+        # la premiere raison pour laquelle ce fichier manque.
+        print(f"Fichier de resultats introuvable : {entree}\n\n"
+              "Les resultats d'analyse ne sont pas versionnes : un clone neuf\n"
+              "n'en contient aucun. Produisez-les d'abord.\n\n"
+              "  Une zone de controle, environ trois minutes :\n"
+              "      ./orp controler --zone salat --dossier front/data/controle\n\n"
+              "  Les quatre zones, environ un quart d'heure :\n"
+              "      ./orp controler --sortie controle.txt --dossier front/data/controle\n\n"
+              "  Une emprise de votre choix :\n"
+              "      ./orp analyser --bbox 1.09,42.95,1.22,43.04 "
+              "--sortie front/data/salat.geojson",
+              file=sys.stderr)
         return 2
     if not gites.exists():
         print(f"Couche de gites introuvable : {gites}\n"

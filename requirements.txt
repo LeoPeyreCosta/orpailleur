@@ -1,4 +1,9 @@
 requests>=2.31
+# urllib3 v2 exige OpenSSL 1.1.1+, alors que le Python livre avec macOS est
+# compile contre LibreSSL 2.8.3. Il fonctionne quand meme, mais previent a
+# chaque lancement, ce qui noie les vrais messages. La 1.26 reste maintenue et
+# suffit largement a nos appels.
+urllib3<2
 shapely>=2.0
 pyproj>=3.6
 numpy>=1.24
