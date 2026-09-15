@@ -218,6 +218,37 @@ npm start        # puis http://localhost:8080
 tout seul à la fin. L'emprise est limitée à 0,35° de côté (~27 km) : au-delà
 l'analyse dure des dizaines de minutes et sature le service altimétrique.
 
+### Sur le terrain, depuis le téléphone
+
+`front/terrain/` est un carnet de terrain : une page autonome, sans dépendance
+ni appel serveur, qui donne la position GPS, le tronçon sur lequel on se trouve
+et son score — et surtout qui **enregistre ce qu'on y a trouvé**.
+
+C'est un collecteur avant d'être un oracle, et l'ordre compte. Le facteur de
+**piégeage** — celui qui distingue deux tronçons voisins — n'est pas validé à
+cette échelle : les 31 cours d'eau validés à 0,754 ont testé la disponibilité,
+c'est-à-dire *quelle rivière*, pas *où sur la rivière*. La page le dit à chaque
+consultation.
+
+Ce qui manque au projet, ce sont des positions précises avec un résultat, et
+**autant de négatifs que de positifs sur la même rivière** : sans endroits où
+l'on a lavé sans rien trouver, le piégeage ne peut être ni validé ni calibré.
+Personne ne publie ces négatifs — les guides ne recensent que les bons coins.
+
+L'export CSV fige le score **et la version du code** qui l'a prédit, pour qu'un
+relevé reste interprétable quand le modèle aura changé.
+
+Deux contraintes d'usage :
+
+- **HTTPS obligatoire.** Les navigateurs réservent la géolocalisation aux pages
+  sécurisées. Depuis `http://192.168.x.x:8080` sur le réseau local, la position
+  est refusée sans même demander. Publier `front/` sur GitHub Pages règle le
+  problème une fois pour toutes, et gratuitement.
+- **Hors ligne.** Un service worker met la page en cache : une fois ouverte,
+  elle fonctionne sans réseau, ce qui est la situation normale dans les gorges.
+  Charger la zone (`front/data/*.geojson`) une fois suffit, elle reste en cache
+  sur l'appareil.
+
 ### En ligne de commande
 
 Le lanceur `./orp` trouve l'interpréteur du projet tout seul : ni environnement

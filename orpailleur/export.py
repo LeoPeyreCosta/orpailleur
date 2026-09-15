@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from . import version_du_code
 from .geo import feature, reproject, write_geojson
 from .scoring.model import CRITERIA, LABELS
 
@@ -63,6 +64,11 @@ def write(path: str | Path, segments, projected_crs: str, weights: dict[str, flo
     features = segments_to_features(segments, projected_crs)
     metadata = {
         "genere_par": "orpailleur",
+        # Un releve de terrain doit pouvoir dire QUEL code l'a predit : le
+        # modele evoluera, et un « rien » note aujourd'hui ne contredit que la
+        # version qui tournait ce jour-la. Meme raison que le tampon porte par
+        # les rapports de controle.
+        "code": version_du_code(),
         "criteres": [{"cle": k, "libelle": LABELS[k], "poids": round(weights.get(k, 0.0), 4)} for k in CRITERIA],
         "seuil_cible": threshold,
         "emprise": list(bbox) if bbox else None,
