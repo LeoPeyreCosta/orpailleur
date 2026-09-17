@@ -218,6 +218,28 @@ npm start        # puis http://localhost:8080
 tout seul à la fin. L'emprise est limitée à 0,35° de côté (~27 km) : au-delà
 l'analyse dure des dizaines de minutes et sature le service altimétrique.
 
+### Essayer une pondération sans tout recalculer
+
+```bash
+./orp reponderer --poids confluence=0.20 --poids slope_break=0.14
+```
+
+Quelques secondes, contre près de deux heures pour une passe complète — et
+aucun appel réseau. Les sous-scores ne dépendent pas des poids : ils sont déjà
+dans les fenêtres déposées par `valider-terrain`, et rejouer une pondération
+n'est que de l'arithmétique. Le rapport donne la pondération de référence et la
+variante côte à côte, avec le test des signes par cours d'eau **et par région**.
+
+C'est la lecture par région qui compte : deux rivières d'un même massif
+partagent la géologie amont, les gîtes et le fond géochimique, donc ne font pas
+deux observations indépendantes.
+
+**Attention aux essais répétés.** Chaque pondération essayée est un degré de
+liberté dépensé : en tester vingt et retenir la meilleure produit un p autour
+de 1/20 par le seul hasard. Le p affiché ne vaut que pour *une* hypothèse posée
+d'avance. Notez ce que vous essayez, et divisez votre seuil par le nombre
+d'essais. Le rapport le rappelle en pied de page.
+
 ### Sur le terrain, depuis le téléphone
 
 `front/terrain/` est un carnet de terrain : une page autonome, sans dépendance

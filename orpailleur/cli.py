@@ -119,6 +119,18 @@ def build_parser() -> argparse.ArgumentParser:
                       help="troncons de 500 m et sections en travers desactivees : "
                            "environ trois fois plus rapide")
 
+    rej = sub.add_parser(
+        "reponderer",
+        help="rejoue une ponderation sur les fenetres deja calculees, sans reseau")
+    rej.add_argument("--dossier", default="front/data/terrain",
+                     help="dossier des fenetres produites par « valider-terrain »")
+    rej.add_argument("--poids", action="append", default=[], metavar="CLE=VALEUR",
+                     help="poids a modifier, repetable : --poids confluence=0.20")
+    rej.add_argument("--sortie", default="rejeu.txt", help="fichier de rapport produit")
+    rej.add_argument("--champ", default="score",
+                     choices=["score", "piegeage", "disponibilite"], help="champ evalue")
+    rej.add_argument("--temoins", default=None, help="fichier de temoins")
+
     sonde = sub.add_parser("sonder",
                            help="explore les couches WFS reellement disponibles et utilisables")
     sonde.add_argument("--sortie", default="sonde.txt", help="fichier de rapport produit")
@@ -148,6 +160,8 @@ def main(argv: list[str] | None = None) -> int:
         return _controler(cfg, args)
     if args.command == "valider-terrain":
         return _valider_terrain(cfg, args)
+    if args.command == "reponderer":
+        return _reponderer(cfg, args)
     return _analyse(cfg, args)
 
 
@@ -175,6 +189,39 @@ def _controler(cfg: Config, args) -> int:
           "par trois.\n")
 
     chemin = controle.executer(cfg, args.sortie, args.dossier, zones)
+    print(f"\n{chemin.read_text(encoding='utf-8')}")
+    print(f"Rapport ecrit dans : {chemin.resolve()}")
+    return 0
+
+
+def _reponderer(cfg: Config, args) -> int:
+    from . import rejeu
+
+    reference = dict(cfg.weights)
+    variantes = [("PONDERATION DE REFERENCE", reference)]
+
+    if args.poids:
+        variante = dict(reference)
+        modifs = []
+        for brut in args.poids:
+            cle, _, valeur = brut.partition("=")
+            cle = cle.strip()
+            if cle not in variante:
+                connus = ", ".join(sorted(variante))
+                print(f"Critere inconnu : « {cle} ». Criteres : {connus}", file=sys.stderr)
+                return 2
+            try:
+                variante[cle] = float(valeur)
+            except ValueError:
+                print(f"Poids illisible : « {brut} »", file=sys.stderr)
+                return 2
+            modifs.append(f"{cle} {reference[cle]:.3f} -> {variante[cle]:.3f}")
+        variantes.append(("VARIANTE : " + ", ".join(modifs), variante))
+
+    print("Rejeu sur les fenetres deja calculees : aucun appel reseau.")
+    print("Quelques secondes, contre pres de deux heures pour une passe complete.\n")
+    chemin = rejeu.executer(cfg, args.dossier, args.sortie, variantes,
+                            champ=args.champ, fichier_temoins=args.temoins)
     print(f"\n{chemin.read_text(encoding='utf-8')}")
     print(f"Rapport ecrit dans : {chemin.resolve()}")
     return 0

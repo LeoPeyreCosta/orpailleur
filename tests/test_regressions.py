@@ -482,6 +482,11 @@ def cas_temoins_orpaillage():
     # 2. Le repli par la distance rattachait l'Arize -- absente de l'emprise --
     #    au Salat, qui passait la. Il ne doit viser qu'un troncon SANS nom.
     segments = [_FauxSegment("le Salat", 0, 0.40), _FauxSegment(None, 200, 0.10)]
+    # Les geometries factices sont deja en metres : on neutralise la projection
+    # le temps de ce cas. A RESTAURER -- la laisser en place donnait a tout cas
+    # suivant un transformateur identite, et « rattacher » comparait alors des
+    # degres a un rayon exprime en metres.
+    vraie_projection = tm.transformer
     tm.transformer = lambda a, b: type("T", (), {"transform": staticmethod(lambda x, y: (x, y))})
 
     arize = tm.Temoin("Arize", "Arize", "Le Mas-d'Azil", "09", "o", "moyenne", "s", 0.0, 0.0)
@@ -506,6 +511,8 @@ def cas_temoins_orpaillage():
     tm.rattacher([salat], segments, "EPSG:2154")
     verifier(salat.segment is not None and salat.par_le_nom,
              "mais un temoin dont la riviere est la est rattache par son nom")
+
+    tm.transformer = vraie_projection
 
     # 3. Le fichier livre doit rester lisible et complet.
     liste = tm.charger()
@@ -586,6 +593,103 @@ def cas_rejeu_fidele():
              f"le jeu de demonstration se rejoue entierement ({len(prep['troncons'])} troncons)")
 
 
+def cas_rejeu_de_ponderation():
+    """Rejouer une ponderation ne doit rien recalculer, et rien inventer.
+
+    Une passe complete sur les temoins demande pres de deux heures, presque
+    toutes passees a attendre des services publics. A ce prix, on teste deux
+    idees par jour. Or les sous-scores ne dependent pas des poids : ils sont
+    deja dans les fenetres exportees, et rejouer est de l'arithmetique.
+
+    Le risque du raccourci est de comparer un groupe de temoins a la fenetre
+    d'un autre groupe -- le rapprochement se fait par numero de fichier. On
+    verifie donc que l'emprise du fichier est bien celle du groupe, et qu'une
+    fenetre etrangere est REFUSEE plutot que silencieusement acceptee.
+    """
+    print("\nRejeu d'une ponderation sur les fenetres deja calculees")
+
+    import tempfile
+    from orpailleur import export, rejeu, terrain
+    from orpailleur.config import Config
+    from orpailleur.geo import transformer
+    from orpailleur.scoring.model import CRITERIA
+
+    cfg = Config.load(None)
+    tr = transformer("EPSG:4326", "EPSG:2154")
+    atelier = Path(tempfile.mkdtemp())
+
+    entetes = "nom,cours_d_eau,commune,departement,nature,fiabilite,source,lon,lat"
+    rangees = [entetes]
+    for nom, lon, lat in (("le Salat", 1.15, 42.98), ("l Arize", 1.36, 43.07)):
+        for k in range(2):
+            rangees.append(f"essai {k},{nom},X,09,o,haute,essai,"
+                           f"{lon + 0.004 * k:.5f},{lat:.5f}")
+    csv = atelier / "temoins.csv"
+    csv.write_text("\n".join(rangees) + "\n", encoding="utf-8")
+
+    liste = tm.charger(csv)
+    groupes = terrain.grouper(liste)
+    groupes.sort(key=len, reverse=True)
+    verifier(len(groupes) == 2, f"deux rivieres eloignees font deux fenetres ({len(groupes)})")
+
+    class _Seg:
+        def __init__(self, i, nom, geom, scores):
+            self.index, self.chain_id, self.geometry = i, 0, geom
+            self.length, self.props = 200.0, {"nom": nom}
+            deux = model.facteurs(scores, cfg.weights)
+            self.metrics = {"score": model.aggregate(scores, cfg.weights),
+                            "scores": scores, "piegeage": deux["piegeage"],
+                            "disponibilite": deux["disponibilite"],
+                            "explication": [], "lit_stagnant": False}
+
+    dossier = atelier / "fenetres"
+    for rang, groupe in enumerate(groupes, 1):
+        bbox, nom, lat = terrain.emprise(groupe), groupe[0].cours_d_eau, groupe[0].lat
+        segs = []
+        for i in range(20):
+            bornes = [bbox[0] + (bbox[2] - bbox[0]) * k / 20.0 for k in (i, i + 1)]
+            scores = {c: 0.30 for c in CRITERIA}
+            scores["confluence"] = i / 19.0
+            scores["slope_break"] = 1.0 - i / 19.0
+            scores["anomalie_geochimique"] = None          # absent, comme en vrai
+            segs.append(_Seg(i, nom, LineString([tr.transform(b, lat) for b in bornes]),
+                             scores))
+        export.write(dossier / f"terrain-{rang:02d}.geojson", segs, "EPSG:2154",
+                     cfg.weights, bbox=bbox, threshold=0.30)
+
+    def mediane_de(poids):
+        for t in liste:
+            t.segment, t.rang, t.note, t.echec = None, None, None, None
+        chemin = rejeu.executer(cfg, dossier, atelier / "r.txt",
+                                [("ESSAI", poids)], fichier_temoins=csv)
+        return chemin.read_text(encoding="utf-8")
+
+    reference = mediane_de(dict(cfg.weights))
+    verifier("2/2 fenetre(s) relues" in reference,
+             "les deux fenetres sont relues sans aucun appel reseau")
+    verifier("4 temoin(s) rattache(s) sur 2 cours d'eau" in reference,
+             "les quatre temoins se rattachent a leur riviere")
+    verifier("Test des signes" in reference and "le p qui compte" in reference,
+             "le rapport porte le test des signes et la lecture par region")
+
+    variante = mediane_de({**cfg.weights, "confluence": 0.60})
+    extraire = lambda t: [l for l in t.split("\n") if "Rang median par cours" in l][0]
+    verifier(extraire(reference) != extraire(variante),
+             "changer un poids deplace bien les rangs")
+
+    # Une fenetre etrangere doit etre refusee, pas acceptee en silence.
+    intrus = json.loads((dossier / "terrain-01.geojson").read_text(encoding="utf-8"))
+    intrus["metadata"]["emprise"] = [0.0, 0.0, 0.1, 0.1]
+    (dossier / "terrain-01.geojson").write_text(json.dumps(intrus), encoding="utf-8")
+    for t in liste:
+        t.segment, t.rang, t.note, t.echec = None, None, None, None
+    refus = rejeu.executer(cfg, dossier, atelier / "r2.txt",
+                           [("ESSAI", dict(cfg.weights))],
+                           fichier_temoins=csv).read_text(encoding="utf-8")
+    verifier("1/2 fenetre(s) relues" in refus and "ne correspond pas a ce groupe" in refus,
+             "une fenetre dont l'emprise ne correspond pas est refusee, non subie")
+
+
 def cas_fenetres_de_validation():
     """Un groupe trop etale est scinde, jamais recadre.
 
@@ -635,6 +739,7 @@ def main() -> int:
                 cas_critere_absent_nest_pas_nul,
                 cas_bassin_reel_plutot_que_demi_disque,
                 cas_temoins_orpaillage, cas_rejeu_fidele,
+                cas_rejeu_de_ponderation,
                 cas_fenetres_de_validation):
         cas()
 

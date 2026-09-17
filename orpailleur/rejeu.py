@@ -28,8 +28,11 @@ non qu'un outil qui repond a cote.
 
 from __future__ import annotations
 
+import datetime
+import json
 import logging
 from itertools import combinations
+from pathlib import Path
 from typing import Any
 
 from .scoring import model
@@ -133,3 +136,137 @@ def preparer(geojson: dict[str, Any], penalite_stagnant: float = 0.15):
 
     return {"troncons": prepares, "poids": poids, "irreproductibles": ecarts,
             "seuil": meta.get("seuil_cible"), "code": meta.get("code")}
+
+
+# ---------------------------------------------------------------------------
+# Validation d'une ponderation sur les fenetres deja calculees
+# ---------------------------------------------------------------------------
+
+class _Troncon:
+    """Le minimum qu'attendent `rattacher` et `evaluer`."""
+    __slots__ = ("geometry", "props", "metrics")
+
+    def __init__(self, geometry, props, metrics):
+        self.geometry, self.props, self.metrics = geometry, props, metrics
+
+
+def _fenetre(dossier: Path, rang: int, groupe, cfg_projected: str):
+    """Charge la fenetre d'un groupe et VERIFIE que c'est bien la sienne.
+
+    Le rapprochement repose sur le numero de fichier, lui-meme issu de l'ordre
+    des groupes. Un couplage par convention se rompt en silence : on compare
+    donc l'emprise du fichier a celle que le groupe produit, et l'on refuse
+    plutot que de valider un groupe contre la fenetre d'un autre.
+    """
+    from . import terrain
+    from .geo import reproject
+    from shapely.geometry import shape
+
+    chemin = dossier / f"terrain-{rang:02d}.geojson"
+    if not chemin.exists():
+        return None, f"{chemin.name} absent"
+
+    donnees = json.loads(chemin.read_text(encoding="utf-8"))
+    attendue = terrain.emprise(groupe)
+    trouvee = (donnees.get("metadata") or {}).get("emprise")
+    if not trouvee or max(abs(a - b) for a, b in zip(attendue, trouvee)) > 1e-6:
+        return None, (f"{chemin.name} ne correspond pas a ce groupe "
+                      "(emprise differente) : relancez « valider-terrain »")
+
+    prep = preparer(donnees)
+    troncons = []
+    for feat, props, scores in prep["troncons"]:
+        troncons.append((shape(feat["geometry"]), props, scores))
+    return {"chemin": chemin, "poids": prep["poids"], "troncons": troncons,
+            "irreproductibles": prep["irreproductibles"],
+            "projete": [reproject(g, "EPSG:4326", cfg_projected) for g, _, _ in troncons]}, None
+
+
+def evaluer_ponderation(fenetres, groupes, poids, penalite: float,
+                        projected: str, champ: str = "score"):
+    """Rang de chaque temoin sous une ponderation donnee."""
+    from . import temoins as tm
+
+    retenus = []
+    for fenetre, groupe in zip(fenetres, groupes):
+        if fenetre is None:
+            continue
+        segments = [
+            _Troncon(geom_proj, props, {champ: rejouer(props, scores, poids, penalite)
+                                        if champ == "score"
+                                        else model.facteurs(scores, poids).get(champ)})
+            for geom_proj, (_, props, scores) in zip(fenetre["projete"], fenetre["troncons"])
+        ]
+        tm.rattacher(groupe, segments, projected)
+        tm.evaluer(groupe, segments, champ=champ)
+        retenus.extend(t for t in groupe if t.rang is not None)
+    return retenus
+
+
+def executer(cfg, dossier_fenetres, chemin_sortie, variantes,
+             champ: str = "score", fichier_temoins=None) -> Path:
+    """Compare des ponderations sur les fenetres deja calculees.
+
+    Aucun reseau, aucun recalcul de sous-score : quelques secondes la ou une
+    passe complete demande pres de deux heures. C'est ce qui rend possible de
+    tester une hypothese, de la voir echouer, et d'en tester une autre dans la
+    meme minute.
+    """
+    from . import terrain, temoins as tm, version_du_code
+
+    dossier = Path(dossier_fenetres)
+    projected = cfg.get("crs.projected", "EPSG:2154")
+    penalite = float(cfg.get("scoring.penalite_lit_stagnant", 0.15))
+
+    liste = tm.charger(fichier_temoins)
+    if any(t.lon is None for t in liste):
+        tm.geocoder(liste)
+    groupes = terrain.grouper(liste)
+    groupes.sort(key=len, reverse=True)
+
+    lignes = ["=" * terrain.LARGEUR, "REJEU DE PONDERATION".center(terrain.LARGEUR),
+              "=" * terrain.LARGEUR,
+              f"  code {version_du_code()}   "
+              f"rejeu du {datetime.datetime.now():%d/%m/%Y a %Hh%M}", "",
+              "Les sous-scores ne dependent pas des poids : on les relit dans les",
+              "fenetres deja calculees au lieu de tout recommencer. Rien n'est",
+              f"interroge sur le reseau. Champ evalue : « {champ} ».", ""]
+
+    fenetres, soucis = [], []
+    for rang, groupe in enumerate(groupes, 1):
+        fenetre, souci = _fenetre(dossier, rang, groupe, projected)
+        fenetres.append(fenetre)
+        if souci:
+            soucis.append(souci)
+    utilisables = sum(1 for f in fenetres if f)
+    irreproductibles = sum(f["irreproductibles"] for f in fenetres if f)
+
+    lignes.append(f"  {utilisables}/{len(groupes)} fenetre(s) relues dans {dossier}"
+                  + (f", {irreproductibles} troncon(s) irreproductible(s)"
+                     if irreproductibles else ""))
+    for souci in soucis[:6]:
+        lignes.append(f"      [ignoree] {souci}")
+    if not utilisables:
+        lignes += ["", "  Rien a rejouer. Lancez d'abord « valider-terrain », qui",
+                   "  depose les fenetres dans front/data/terrain/."]
+        Path(chemin_sortie).write_text("\n".join(lignes) + "\n", encoding="utf-8")
+        return Path(chemin_sortie)
+
+    for nom, poids in variantes:
+        for t in liste:
+            t.segment, t.rang, t.note, t.echec = None, None, None, None
+        retenus = evaluer_ponderation(fenetres, groupes, poids, penalite, projected, champ)
+        lignes += ["", "=" * terrain.LARGEUR, nom.center(terrain.LARGEUR),
+                   "=" * terrain.LARGEUR, ""]
+        lignes += terrain._rendre(retenus, 0)
+
+    lignes += ["", "  " + "-" * (terrain.LARGEUR - 4),
+               "  ATTENTION AUX ESSAIS REPETES. Chaque ponderation essayee est un",
+               "  degre de liberte depense : en tester vingt et retenir la meilleure",
+               "  produit un p attendu autour de 1/20 par le seul hasard. Le p",
+               "  affiche ci-dessus ne vaut que pour UNE hypothese posee d'avance.",
+               "  Notez ce que vous essayez, et divisez votre seuil par le nombre",
+               "  d'essais."]
+    chemin = Path(chemin_sortie)
+    chemin.write_text("\n".join(lignes) + "\n", encoding="utf-8")
+    return chemin

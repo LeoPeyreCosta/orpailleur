@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+import math
 import textwrap
 import time
 import traceback
@@ -124,6 +125,47 @@ def emprise(groupe: list[tm.Temoin], marge_m: float = MARGE_M,
     minx, miny, maxx, maxy = enveloppe
     large = (minx - marge_m, miny - marge_m, maxx + marge_m, maxy + marge_m)
     return bbox_to(large, projected, "EPSG:4326")
+
+
+# Regroupement regional des temoins, par departement.
+#
+# Deux rivieres d'un meme massif ne sont pas deux observations independantes :
+# elles partagent la geologie amont, les memes gites recenses, le meme fond
+# geochimique. Les compter separement surestime la portee du resultat. La
+# lecture par region est la plus severe des deux, et c'est celle qui doit
+# tenir : sur la passe de septembre, 24 cours d'eau sur 31 au-dessus du hasard
+# donnaient p = 0,0017, mais 7 regions sur 8 donnaient p = 0,035 -- significatif
+# tout de meme, et c'est ce dernier chiffre qu'il faut citer.
+REGIONS = {
+    "09": "Pyrenees", "31": "Pyrenees", "65": "Pyrenees", "66": "Pyrenees",
+    "11": "Pyrenees",
+    "30": "Cevennes", "48": "Cevennes", "07": "Cevennes", "34": "Cevennes",
+    "87": "Limousin", "19": "Limousin", "23": "Limousin", "24": "Limousin",
+    "15": "Massif central", "63": "Massif central", "43": "Massif central",
+    "03": "Massif central", "42": "Massif central", "12": "Massif central",
+    "22": "Armorique", "56": "Armorique", "29": "Armorique", "35": "Armorique",
+    "44": "Armorique", "53": "Armorique",
+    "73": "Alpes", "74": "Alpes", "38": "Alpes", "05": "Alpes", "04": "Alpes",
+    "25": "Jura", "39": "Jura", "70": "Jura", "90": "Jura", "01": "Jura",
+    "67": "Vosges", "68": "Vosges", "88": "Vosges", "54": "Vosges", "57": "Vosges",
+}
+
+
+def region(departement: str) -> str:
+    return REGIONS.get((departement or "").strip().zfill(2), "autre")
+
+
+def binomiale_sup(k: int, n: int) -> float:
+    """P(X >= k) pour n tirages a pile ou face. Le test des signes.
+
+    Sous l'hypothese nulle -- le modele ne sait rien -- le rang d'un temoin est
+    uniforme, d'esperance exactement 0,5 : la convention des rangs moyens le
+    garantit meme en presence d'ex aequo. Compter combien de cours d'eau
+    depassent 0,5 est donc un test exact, sans hypothese de distribution.
+    """
+    if n <= 0:
+        return 1.0
+    return sum(math.comb(n, i) for i in range(k, n + 1)) / 2 ** n
 
 
 def _mediane(valeurs: list[float]) -> float:
@@ -246,8 +288,10 @@ def _rendre(retenus: list[tm.Temoin], echecs: int) -> list[str]:
 
     rangs = [t.rang for t in retenus]
     par_riviere: dict[str, list[float]] = {}
+    regions_des_rivieres: dict[str, str] = {}
     for t in retenus:
         par_riviere.setdefault(t.cle_cours_d_eau, []).append(t.rang)
+        regions_des_rivieres.setdefault(t.cle_cours_d_eau, region(t.departement))
     medianes_rivieres = [_mediane(v) for v in par_riviere.values()]
 
     lignes = [
@@ -277,6 +321,28 @@ def _rendre(retenus: list[tm.Temoin], echecs: int) -> list[str]:
                f"    {'cours d eau':<26}{'temoins':>9}{'rang median':>14}"]
     for cle, valeurs in sorted(par_riviere.items(), key=lambda kv: -_mediane(kv[1])):
         lignes.append(f"    {cle[:26]:<26}{len(valeurs):>9}{_mediane(valeurs):>14.3f}")
+
+    par_region: dict[str, list[float]] = {}
+    for cle, valeurs in par_riviere.items():
+        par_region.setdefault(regions_des_rivieres.get(cle, "autre"), []).append(
+            _mediane(valeurs))
+    medianes_regions = {r: _mediane(v) for r, v in par_region.items()}
+
+    sup_riv = sum(1 for v in medianes_rivieres if v > 0.5)
+    sup_reg = sum(1 for v in medianes_regions.values() if v > 0.5)
+    lignes += ["", "  Par region -- lecture la plus severe, une voix par massif :",
+               f"    {'region':<18}{'rivieres':>9}{'rang median':>14}"]
+    for nom, valeur in sorted(medianes_regions.items(), key=lambda kv: -kv[1]):
+        marque = "+" if valeur > 0.5 else "-"
+        lignes.append(f"  {marque} {nom:<18}{len(par_region[nom]):>9}{valeur:>14.3f}")
+    lignes += [
+        "",
+        f"  Test des signes, cours d'eau   {sup_riv}/{len(medianes_rivieres)} "
+        f"au-dessus du hasard   p = {binomiale_sup(sup_riv, len(medianes_rivieres)):.4f}",
+        f"  Test des signes, regions       {sup_reg}/{len(medianes_regions)} "
+        f"au-dessus du hasard   p = {binomiale_sup(sup_reg, len(medianes_regions)):.4f}"
+        "   <- le p qui compte",
+    ]
 
     lignes += ["", "  " + "-" * (LARGEUR - 4)]
     if len(par_riviere) < 8:
