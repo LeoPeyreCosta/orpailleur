@@ -51,8 +51,16 @@ def segments_to_features(segments, projected_crs: str, geographic_crs: str = "EP
         }
         # Sous-scores a plat : la carte rejoue la ponderation sans re-interroger
         # le serveur, ce qui rend les curseurs instantanes.
+        #
+        # `null` et 0.0 ne disent PAS la meme chose, et les confondre faussait
+        # tout rejeu. Un critere non calculable est ignore par la moyenne, qui
+        # se renormalise sur les autres ; ecrit 0.0, il y entre et la tire vers
+        # le bas. Sur le jeu de demonstration, ou l'anomalie geochimique n'est
+        # pas calculable faute de station, 0,4053 devenait 0,2511 -- trente-huit
+        # pour cent trop bas, pour un seuil de cible a 0,30.
         for key in CRITERIA:
-            props[f"s_{key}"] = round(float(scores.get(key, 0.0)), 4)
+            valeur = scores.get(key)
+            props[f"s_{key}"] = None if valeur is None else round(float(valeur), 4)
 
         geom = reproject(seg.geometry, projected_crs, geographic_crs)
         features.append(feature(geom, props))

@@ -184,7 +184,14 @@ function moyennePonderee(props, cles, exposant = 1) {
   for (const cle of cles) {
     const poids = ETAT.poids[cle] || 0;
     if (poids <= 0) continue;
-    somme += poids * Math.pow(Math.max(props[`s_${cle}`] || 0, 0), exposant);
+    // `null` = critere non calculable : il sort de la moyenne, qui se
+    // renormalise sur les autres. L'ecrire `|| 0` le faisait entrer dans le
+    // calcul avec la note la plus basse possible, et la carte affichait des
+    // scores tres inferieurs a ceux du pipeline -- assez pour qu'un troncon
+    // au-dessus du seuil de cible s'affiche comme n'en etant pas un.
+    const valeur = props[`s_${cle}`];
+    if (valeur === null || valeur === undefined) continue;
+    somme += poids * Math.pow(Math.max(valeur, 0), exposant);
     total += poids;
   }
   return total > 0 ? Math.pow(somme / total, 1 / exposant) : null;

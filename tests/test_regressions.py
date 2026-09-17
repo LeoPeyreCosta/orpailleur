@@ -11,6 +11,7 @@ Lancement : ./orp  n'expose pas les tests, utiliser
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -515,6 +516,76 @@ def cas_temoins_orpaillage():
              "aucune coordonnee n'est ecrite de memoire : elles sont geocodees")
 
 
+def cas_rejeu_fidele():
+    """Un critere absent n'est pas un critere nul.
+
+    L'export ecrivait 0.0 pour un critere non calculable. Or la moyenne
+    ponderee IGNORE ces criteres et se renormalise sur les autres ; ecrit 0.0,
+    le critere y entre avec la note la plus basse possible et tire la moyenne
+    vers le bas. Sur le jeu de demonstration, dont l'anomalie geochimique n'est
+    pas calculable faute de station, le score passait de 0,4053 a 0,2511 --
+    trente-huit pour cent trop bas, pour un seuil de cible a 0,30. La carte du
+    bureau, qui rejoue la ponderation de la meme facon pour ses curseurs,
+    affichait donc des troncons au-dessus du seuil comme n'en etant pas.
+    """
+    print("\nRejeu d'une ponderation sur un export")
+
+    from orpailleur import export, rejeu
+    from orpailleur.scoring.model import CRITERIA
+
+    poids = {c: 0.1 for c in CRITERIA}
+
+    class _Seg:
+        def __init__(self, index, scores):
+            self.index = index
+            self.chain_id = 0
+            self.geometry = LineString([(0, 0), (100, 0)])
+            self.length = 100.0
+            self.props = {"nom": "le Ruisseau d essai"}
+            total = model.aggregate(scores, poids)
+            self.metrics = {"score": total, "scores": scores,
+                            "piegeage": model.facteurs(scores, poids)["piegeage"],
+                            "disponibilite": model.facteurs(scores, poids)["disponibilite"],
+                            "explication": [], "lit_stagnant": False}
+
+
+    # Un troncon dont deux criteres sont absents et un autre reellement nul.
+    scores = {c: 0.6 for c in CRITERIA}
+    scores["anomalie_geochimique"] = None
+    scores["confluence"] = None
+    scores["width_expansion"] = 0.0
+    segs = [_Seg(0, scores)]
+
+    feats = export.segments_to_features(segs, "EPSG:2154")
+    props = feats[0]["properties"]
+    verifier(props["s_anomalie_geochimique"] is None and props["s_confluence"] is None,
+             "un critere absent est exporte `null`, pas 0.0")
+    verifier(props["s_width_expansion"] == 0.0,
+             "un critere reellement nul reste exporte 0.0")
+
+    scores_relus = rejeu.sous_scores(props, poids)
+    verifier(rejeu.sous_scores(props, poids) == scores,
+             "la relecture retrouve exactement les sous-scores d'origine")
+    verifier(abs(rejeu.rejouer(props, scores_relus, poids) - props["score"]) < 1e-4,
+             "le rejeu reproduit le score exporte")
+
+    # Un fichier ANCIEN, ou les absents ont ete ecrasés en 0.0 : l'information
+    # reste recuperable, parce que les deux facteurs sont exportes separement.
+    ancien = dict(props)
+    for c in CRITERIA:
+        if ancien["s_" + c] is None:
+            ancien["s_" + c] = 0.0
+    retrouves = rejeu.sous_scores(ancien, poids)
+    verifier(abs(rejeu.rejouer(ancien, retrouves, poids) - ancien["score"]) < 1e-4,
+             "un export anterieur reste rejouable : les absents sont retrouves")
+
+    # Et le jeu livre doit rester rejouable a l'identique.
+    donnees = json.loads(Path("front/data/demo.geojson").read_text(encoding="utf-8"))
+    prep = rejeu.preparer(donnees)
+    verifier(prep["irreproductibles"] == 0 and len(prep["troncons"]) == len(donnees["features"]),
+             f"le jeu de demonstration se rejoue entierement ({len(prep['troncons'])} troncons)")
+
+
 def cas_fenetres_de_validation():
     """Un groupe trop etale est scinde, jamais recadre.
 
@@ -563,7 +634,8 @@ def main() -> int:
                 cas_largeur_des_plans_deau, cas_geochimie,
                 cas_critere_absent_nest_pas_nul,
                 cas_bassin_reel_plutot_que_demi_disque,
-                cas_temoins_orpaillage, cas_fenetres_de_validation):
+                cas_temoins_orpaillage, cas_rejeu_fidele,
+                cas_fenetres_de_validation):
         cas()
 
     print("\n" + "=" * 64)
