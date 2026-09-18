@@ -128,7 +128,11 @@ def build_parser() -> argparse.ArgumentParser:
                      help="poids a modifier, repetable : --poids confluence=0.20")
     rej.add_argument("--sortie", default="rejeu.txt", help="fichier de rapport produit")
     rej.add_argument("--champ", default="score",
-                     choices=["score", "piegeage", "disponibilite"], help="champ evalue")
+                     choices=["score", "piegeage", "disponibilite",
+                              "acces", "pente_locale"],
+                     help="champ evalue. « acces » et « pente_locale » sont des "
+                          "CONTROLES : ils ne dependent d'aucun poids et servent "
+                          "a eprouver une explication concurrente")
     rej.add_argument("--temoins", default=None, help="fichier de temoins")
     rej.add_argument("--ablation", action="store_true",
                      help="retire chaque critere a son tour et mesure ce qu'on y "

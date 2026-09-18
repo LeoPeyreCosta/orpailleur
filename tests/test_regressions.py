@@ -729,7 +729,7 @@ def cas_rejeu_de_ponderation():
              "une fenetre dont l'emprise ne correspond pas est refusee, non subie")
 
 
-def _banc_synthetique(rivieres, profil):
+def _banc_synthetique(rivieres, profil, extras=None):
     """Fenetres fabriquees de toutes pieces, pour eprouver le rejeu sans reseau.
 
     `profil(i, bornes, lon_temoin)` decide des sous-scores du i-eme troncon :
@@ -770,9 +770,11 @@ def _banc_synthetique(rivieres, profil):
         segs = []
         for i in range(20):
             bornes = [bbox[0] + (bbox[2] - bbox[0]) * k / 20.0 for k in (i, i + 1)]
-            segs.append(_Seg(i, nom,
-                             LineString([tr.transform(b, lat) for b in bornes]),
-                             profil(i, bornes, groupe[0].lon)))
+            seg = _Seg(i, nom, LineString([tr.transform(b, lat) for b in bornes]),
+                       profil(i, bornes, groupe[0].lon))
+            if extras:
+                seg.metrics.update(extras(i, bornes, groupe[0].lon))
+            segs.append(seg)
         export.write(dossier / f"terrain-{rang:02d}.geojson", segs, "EPSG:2154",
                      cfg.weights, bbox=bbox, threshold=0.30)
     return cfg, csv, dossier, atelier, liste
@@ -829,6 +831,50 @@ def cas_ablation_attribue():
              "les deux regions sont comptees separement")
 
 
+def cas_controle_accessibilite():
+    """Une explication concurrente doit pouvoir etre mise a l'epreuve.
+
+    Les temoins sont des sites d'orpaillage DE LOISIR : on y accede a pied, on
+    y tient debout dans l'eau. Ils sont donc biaises vers les troncons
+    accessibles et a pente douce -- et l'ablation designe justement
+    `low_gradient` comme le critere qui porte le classement. Le modele
+    pourrait predire ou l'on prospecte plutot que ou l'on trouve.
+
+    Le champ de controle « acces » classe les temoins sur la seule proximite
+    d'une voie, qui n'entre dans aucun score. Encore faut-il qu'il sache
+    reconnaitre un biais : on lui en plante un, puis son contraire.
+    """
+    print("\nControle : le succes s'explique-t-il par l'accessibilite ?")
+
+    from orpailleur import rejeu
+    from orpailleur.scoring.model import CRITERIA
+
+    rivieres = [("le Salat", 1.15, 42.98, "09"), ("l Arize", 1.36, 43.07, "09"),
+                ("le Galeizon", 3.95, 44.20, "30"), ("la Ceze", 4.20, 44.32, "30")]
+    profil = lambda i, bornes, lon: {c: 0.5 for c in CRITERIA}
+
+    def mediane_acces(acces_du_temoin):
+        extras = lambda i, bornes, lon: {
+            "acces_m": acces_du_temoin if bornes[0] <= lon <= bornes[1] else 200 + i * 60}
+        cfg, csv, dossier, atelier, liste = _banc_synthetique(rivieres, profil, extras)
+        for t in liste:
+            t.segment = t.rang = t.note = t.echec = None
+        texte = rejeu.executer(cfg, dossier, atelier / "c.txt", [], champ="acces",
+                               fichier_temoins=csv).read_text(encoding="utf-8")
+        ligne = [l for l in texte.split("\n") if "Rang median par cours" in l][0]
+        return float(ligne.split()[5]), texte
+
+    proche, texte = mediane_acces(20)
+    loin, _ = mediane_acces(5000)
+    moyen, _ = mediane_acces(800)
+
+    verifier("Champ de CONTROLE" in texte,
+             "le rapport signale qu'il ne mesure pas la qualite du modele")
+    verifier(proche > 0.9, f"un temoin sur le troncon le plus accessible ressort a {proche:.3f}")
+    verifier(loin < 0.1, f"sur le moins accessible, a {loin:.3f}")
+    verifier(0.3 < moyen < 0.7, f"sur un troncon quelconque, au hasard ({moyen:.3f})")
+
+
 def cas_fenetres_de_validation():
     """Un groupe trop etale est scinde, jamais recadre.
 
@@ -879,6 +925,7 @@ def main() -> int:
                 cas_bassin_reel_plutot_que_demi_disque,
                 cas_temoins_orpaillage, cas_rejeu_fidele,
                 cas_rejeu_de_ponderation, cas_ablation_attribue,
+                cas_controle_accessibilite,
                 cas_fenetres_de_validation):
         cas()
 

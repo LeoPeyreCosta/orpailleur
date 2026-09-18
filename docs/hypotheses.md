@@ -163,3 +163,106 @@ ce test était faux.
 
 12 au total (11 ablations + la variante de pondération du 18/09 à 08h52, qui
 donnait 0,782 contre 0,785 — sans effet). Seuil applicable : 0,05 / 12 ≈ 0,004.
+
+### Reprise après correction — 18/09/2026, code `7bbbcc5`
+
+Les trois témoins manquants sont revenus (31 cours d'eau). **La conclusion ne
+change pas, et les deux trouvailles inattendues se renforcent :**
+
+```
+    (reference)                    31    0.761       —      7/8    0.0352
+    low_gradient                   31    0.664  -0.097      8/8    0.0039
+    anomalie_geochimique           31    0.745  -0.015      7/8    0.0352
+    fault_proximity                31    0.754  -0.007      7/8    0.0352
+    upstream_source                31    0.759  -0.001      7/8    0.0352
+    ...
+    confluence                     31    0.777  +0.016      7/8    0.0352
+    slope_break                    31    0.796  +0.036      7/8    0.0352
+```
+
+| critère | avant (28 riv., biaisé) | après (31 riv.) |
+|---|---|---|
+| `low_gradient` | −0,075 | **−0,097** |
+| `slope_break` | +0,023 | **+0,036** |
+| `anomalie_geochimique` | −0,014 | −0,015 |
+| `upstream_source` | +0,010 | −0,001 |
+
+H1 reste **non confirmée** : les deux indices de disponibilité sont muets
+(−0,015 et −0,001). Ce qui reste : `low_gradient`, poids 0,044, le deuxième
+plus léger du modèle, porte à lui seul dix pour cent du rang médian ; et
+`slope_break`, poids 0,158, **le plus lourd**, nuit.
+
+La reprise ne compte pas comme un essai supplémentaire : c'est la même analyse
+pré-inscrite, relancée sur des données corrigées, et elle remplace la
+précédente plutôt qu'elle ne s'y ajoute. Total inchangé : 12.
+
+---
+
+## H2 — Le pouvoir prédictif de `low_gradient` est-il un artefact d'accessibilité ?
+
+**Posée le 18/09/2026, avant tout résultat. Code `7bbbcc5`.**
+
+### La question
+
+`low_gradient` porte le classement. Avant d'en tirer quoi que ce soit sur l'or,
+il faut écarter une explication concurrente — et elle est gênante.
+
+### Le raisonnement
+
+Nos quarante-huit témoins sont des sites d'orpaillage **de loisir**. On y
+accède à pied depuis une route, on y tient debout dans l'eau, on y passe
+l'après-midi. Les guides ne recensent pas les gorges inaccessibles, ils
+recensent les endroits où l'on peut aller.
+
+Or les tronçons à pente faible sont précisément ceux qui sont accessibles :
+fond de vallée large, route qui longe la rivière, berge praticable. **Si
+`low_gradient` est en partie un indicateur d'accessibilité, alors une part de
+notre 0,761 ne dit rien de l'or — le modèle prédirait où l'on prospecte, pas
+où l'on trouve.**
+
+Le test est possible parce que `acces_m` — la distance à la voie la plus proche
+— est calculé et exporté, mais **délibérément exclu du score**. Il n'entre dans
+aucun critère. On peut donc classer les témoins sur cette seule variable, comme
+on les classe sur le score.
+
+### La prédiction
+
+**Le rang médian des témoins sur l'accessibilité seule sera nettement au-dessus
+de 0,5** — je m'attends à 0,65–0,80. Le biais de recrutement est trop évident
+pour ne pas exister.
+
+Ce qui compte n'est donc pas *s'il* existe, mais **son ampleur relative** :
+
+- accessibilité ≥ 0,75, proche du score (0,761) → le soupçon est sérieux, une
+  large part du résultat peut s'expliquer sans or, et il faudra un test
+  conditionnel (comparer le témoin aux seuls tronçons aussi accessibles que
+  lui) avant de croire quoi que ce soit ;
+- accessibilité entre 0,55 et 0,70 → biais réel mais partiel : le modèle fait
+  mieux que l'accessibilité seule, et la différence est ce qu'il apporte ;
+- accessibilité ≤ 0,55 → le soupçon tombe, et `low_gradient` dit probablement
+  quelque chose de physique.
+
+### Ce qui la réfute
+
+Une accessibilité proche de 0,5 réfute le raisonnement entier — les témoins ne
+seraient pas biaisés vers l'accessible, et mon explication concurrente
+n'existerait pas.
+
+### La commande
+
+```bash
+./orp reponderer --champ acces --sortie controle-acces.txt
+./orp reponderer --champ pente_locale --sortie controle-pente.txt
+```
+
+Deux contrôles : l'accessibilité, et la pente locale seule — pour voir combien
+du 0,761 tient à la seule platitude du tronçon, indépendamment de tout le
+reste du modèle.
+
+### Essais dépensés
+
+14 (12 + ces deux contrôles). Seuil applicable : 0,05 / 14 ≈ 0,0036.
+
+### Résultat
+
+*À remplir après exécution. Ne pas modifier ce qui précède.*

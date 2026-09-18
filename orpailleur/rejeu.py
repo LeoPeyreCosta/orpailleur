@@ -183,6 +183,31 @@ def _fenetre(dossier: Path, rang: int, groupe, cfg_projected: str):
             "projete": [reproject(g, "EPSG:4326", cfg_projected) for g, _, _ in troncons]}, None
 
 
+# Champs de CONTROLE : ils ne dependent d'aucun poids et ne servent pas a
+# scorer, mais a eprouver une explication concurrente.
+#
+# Les temoins sont des sites d'orpaillage DE LOISIR. On y accede a pied, on y
+# tient debout dans l'eau : ils sont donc biaises vers les troncons accessibles
+# et a pente douce. Si le modele classe haut ces memes troncons, une partie de
+# son succes pourrait ne rien devoir a l'or -- il predirait ou l'on prospecte,
+# pas ou l'on trouve. Classer les temoins sur l'accessibilite seule, puis sur
+# la pente seule, met ce soupcon a l'epreuve.
+#
+# Chaque champ est inverse pour que « plus grand » signifie toujours « plus
+# favorable au temoin », comme pour le score : au plus pres d'une route, au
+# plus plat. Une valeur absente vaut le pire cas.
+CONTROLES = {
+    "acces": ("acces_m", "proximite d'une voie d'acces"),
+    "pente_locale": ("pente_locale", "faiblesse de la pente locale"),
+}
+_PIRE = -1e12
+
+
+def _note_de_controle(props, champ: str) -> float:
+    valeur = props.get(CONTROLES[champ][0])
+    return _PIRE if valeur is None else -float(valeur)
+
+
 def evaluer_ponderation(fenetres, groupes, poids, penalite: float,
                         projected: str, champ: str = "score"):
     """Rang de chaque temoin sous une ponderation donnee."""
@@ -194,8 +219,12 @@ def evaluer_ponderation(fenetres, groupes, poids, penalite: float,
             continue
         segments = []
         for geom_proj, (_, props, scores) in zip(fenetre["projete"], fenetre["troncons"]):
-            note = (rejouer(props, scores, poids, penalite) if champ == "score"
-                    else model.facteurs(scores, poids).get(champ))
+            if champ in CONTROLES:
+                note = _note_de_controle(props, champ)
+            elif champ == "score":
+                note = rejouer(props, scores, poids, penalite)
+            else:
+                note = model.facteurs(scores, poids).get(champ)
             # « cours d'eau sans nom » est une etiquette d'affichage, pas un nom.
             # La relire telle quelle empechait le repli par la distance, reserve
             # aux troncons anonymes.
@@ -263,6 +292,15 @@ def executer(cfg, dossier_fenetres, chemin_sortie, variantes,
             t.segment, t.rang, t.note, t.echec = None, None, None, None
         retenus = evaluer_ponderation(fenetres, groupes, poids, penalite, projected, champ)
         return retenus, terrain.statistiques(retenus)
+
+    if champ in CONTROLES:
+        ablation = False
+        variantes = [(f"CONTROLE : {CONTROLES[champ][1].upper()}", dict(cfg.weights))]
+        lignes += ["", "  Champ de CONTROLE : il ne depend d'aucun poids. On ne mesure",
+                   "  pas ici la qualite du modele, mais si les temoins se trouvent",
+                   "  deja, par eux-memes, dans les troncons que ce champ favorise.",
+                   "  Un rang median tres au-dessus de 0,5 designe une explication",
+                   "  concurrente au succes du modele.", ""]
 
     if ablation:
         lignes += _table_ablation(cfg, mesurer)
