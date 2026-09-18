@@ -280,19 +280,52 @@ def executer(cfg, chemin: str | Path, dossier_sorties: str | Path,
     return chemin
 
 
+def statistiques(retenus: list[tm.Temoin]) -> dict[str, Any]:
+    """Les chiffres de la validation, sans mise en forme.
+
+    Extraits du rapport pour qu'une comparaison de ponderations puisse les
+    recalculer sans reimprimer trente lignes par variante.
+    """
+    par_riviere: dict[str, list[float]] = {}
+    regions_des_rivieres: dict[str, str] = {}
+    for t in retenus:
+        par_riviere.setdefault(t.cle_cours_d_eau, []).append(t.rang)
+        regions_des_rivieres.setdefault(t.cle_cours_d_eau, region(t.departement))
+
+    medianes_rivieres = [_mediane(v) for v in par_riviere.values()]
+    par_region: dict[str, list[float]] = {}
+    for cle, valeurs in par_riviere.items():
+        par_region.setdefault(regions_des_rivieres.get(cle, "autre"), []).append(
+            _mediane(valeurs))
+    medianes_regions = {r: _mediane(v) for r, v in par_region.items()}
+
+    sup_riv = sum(1 for v in medianes_rivieres if v > 0.5)
+    sup_reg = sum(1 for v in medianes_regions.values() if v > 0.5)
+    return {
+        "rangs": [t.rang for t in retenus],
+        "par_riviere": par_riviere,
+        "par_region": par_region,
+        "medianes_rivieres": medianes_rivieres,
+        "medianes_regions": medianes_regions,
+        "mediane_riviere": _mediane(medianes_rivieres) if medianes_rivieres else None,
+        "mediane_region": _mediane(list(medianes_regions.values())) if medianes_regions else None,
+        "sup_rivieres": sup_riv,
+        "sup_regions": sup_reg,
+        "p_rivieres": binomiale_sup(sup_riv, len(medianes_rivieres)),
+        "p_regions": binomiale_sup(sup_reg, len(medianes_regions)),
+    }
+
+
 def _rendre(retenus: list[tm.Temoin], echecs: int) -> list[str]:
     if not retenus:
         return ["  Aucun temoin rattache : rien a evaluer.",
                 "  Verifiez que le geocodage a abouti et que les noms de cours",
                 "  d'eau du fichier correspondent a ceux de la BD TOPO."]
 
-    rangs = [t.rang for t in retenus]
-    par_riviere: dict[str, list[float]] = {}
-    regions_des_rivieres: dict[str, str] = {}
-    for t in retenus:
-        par_riviere.setdefault(t.cle_cours_d_eau, []).append(t.rang)
-        regions_des_rivieres.setdefault(t.cle_cours_d_eau, region(t.departement))
-    medianes_rivieres = [_mediane(v) for v in par_riviere.values()]
+    st = statistiques(retenus)
+    rangs = st["rangs"]
+    par_riviere = st["par_riviere"]
+    medianes_rivieres = st["medianes_rivieres"]
 
     lignes = [
         f"  {len(retenus)} temoin(s) rattache(s) sur {len(par_riviere)} cours d'eau"
@@ -322,14 +355,9 @@ def _rendre(retenus: list[tm.Temoin], echecs: int) -> list[str]:
     for cle, valeurs in sorted(par_riviere.items(), key=lambda kv: -_mediane(kv[1])):
         lignes.append(f"    {cle[:26]:<26}{len(valeurs):>9}{_mediane(valeurs):>14.3f}")
 
-    par_region: dict[str, list[float]] = {}
-    for cle, valeurs in par_riviere.items():
-        par_region.setdefault(regions_des_rivieres.get(cle, "autre"), []).append(
-            _mediane(valeurs))
-    medianes_regions = {r: _mediane(v) for r, v in par_region.items()}
-
-    sup_riv = sum(1 for v in medianes_rivieres if v > 0.5)
-    sup_reg = sum(1 for v in medianes_regions.values() if v > 0.5)
+    par_region = st["par_region"]
+    medianes_regions = st["medianes_regions"]
+    sup_riv, sup_reg = st["sup_rivieres"], st["sup_regions"]
     lignes += ["", "  Par region -- lecture la plus severe, une voix par massif :",
                f"    {'region':<18}{'rivieres':>9}{'rang median':>14}"]
     for nom, valeur in sorted(medianes_regions.items(), key=lambda kv: -kv[1]):

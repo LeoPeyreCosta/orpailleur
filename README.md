@@ -234,6 +234,20 @@ C'est la lecture par région qui compte : deux rivières d'un même massif
 partagent la géologie amont, les gîtes et le fond géochimique, donc ne font pas
 deux observations indépendantes.
 
+```bash
+./orp reponderer --ablation
+```
+
+L'ablation retire chaque critère à son tour et mesure ce qu'on y perd. Ce n'est
+pas du réglage : on ne retient pas le meilleur, on **attribue**. La question
+« quel indice porte le signal » oriente l'investissement — d'autres traceurs
+géochimiques si c'est l'arsenic mesuré, un meilleur inventaire si ce sont les
+gîtes déduits.
+
+Les hypothèses testées sont consignées dans [`docs/hypotheses.md`](docs/hypotheses.md),
+**écrites avant d'être lancées**. Git horodate : une prédiction ajoutée après
+coup se voit.
+
 **Attention aux essais répétés.** Chaque pondération essayée est un degré de
 liberté dépensé : en tester vingt et retenir la meilleure produit un p autour
 de 1/20 par le seul hasard. Le p affiché ne vaut que pour *une* hypothèse posée

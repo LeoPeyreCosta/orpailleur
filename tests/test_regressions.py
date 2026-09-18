@@ -690,6 +690,106 @@ def cas_rejeu_de_ponderation():
              "une fenetre dont l'emprise ne correspond pas est refusee, non subie")
 
 
+def _banc_synthetique(rivieres, profil):
+    """Fenetres fabriquees de toutes pieces, pour eprouver le rejeu sans reseau.
+
+    `profil(i, bornes, lon_temoin)` decide des sous-scores du i-eme troncon :
+    c'est lui qui fabrique le signal qu'on veut voir retrouve.
+    """
+    import tempfile
+    from orpailleur import export, terrain
+    from orpailleur.config import Config
+    from orpailleur.geo import transformer
+
+    cfg = Config.load(None)
+    tr = transformer("EPSG:4326", "EPSG:2154")
+    atelier = Path(tempfile.mkdtemp())
+
+    rangees = ["nom,cours_d_eau,commune,departement,nature,fiabilite,source,lon,lat"]
+    for nom, lon, lat, dep in rivieres:
+        rangees.append(f"t,{nom},X,{dep},o,haute,essai,{lon:.5f},{lat:.5f}")
+    csv = atelier / "temoins.csv"
+    csv.write_text("\n".join(rangees) + "\n", encoding="utf-8")
+
+    liste = tm.charger(csv)
+    groupes = terrain.grouper(liste)
+    groupes.sort(key=len, reverse=True)
+
+    class _Seg:
+        def __init__(self, i, nom, geom, scores):
+            self.index, self.chain_id, self.geometry = i, 0, geom
+            self.length, self.props = 200.0, {"nom": nom}
+            deux = model.facteurs(scores, cfg.weights)
+            self.metrics = {"score": model.aggregate(scores, cfg.weights),
+                            "scores": scores, "piegeage": deux["piegeage"],
+                            "disponibilite": deux["disponibilite"],
+                            "explication": [], "lit_stagnant": False}
+
+    dossier = atelier / "fenetres"
+    for rang, groupe in enumerate(groupes, 1):
+        bbox, nom, lat = terrain.emprise(groupe), groupe[0].cours_d_eau, groupe[0].lat
+        segs = []
+        for i in range(20):
+            bornes = [bbox[0] + (bbox[2] - bbox[0]) * k / 20.0 for k in (i, i + 1)]
+            segs.append(_Seg(i, nom,
+                             LineString([tr.transform(b, lat) for b in bornes]),
+                             profil(i, bornes, groupe[0].lon)))
+        export.write(dossier / f"terrain-{rang:02d}.geojson", segs, "EPSG:2154",
+                     cfg.weights, bbox=bbox, threshold=0.30)
+    return cfg, csv, dossier, atelier, liste
+
+
+def cas_ablation_attribue():
+    """L'ablation doit designer le critere qui porte reellement le classement.
+
+    Ameliorer le modele en le jugeant sur les memes temoins conduit droit au
+    sur-apprentissage. L'ablation echappe en partie au piege : elle n'elit pas
+    une ponderation, elle attribue. « Quel indice porte le signal » oriente
+    l'investissement -- d'autres traceurs geochimiques si c'est l'arsenic
+    mesure, un meilleur inventaire si ce sont les gites deduits.
+
+    Encore faut-il que la table designe le bon. On fabrique donc un cas ou la
+    reponse est connue d'avance : tout est plat sauf l'arsenic, qui culmine
+    exactement la ou se trouve chaque temoin.
+    """
+    print("\nAblation : quel critere porte le signal")
+
+    from orpailleur import rejeu
+    from orpailleur.scoring.model import CRITERIA
+
+    def profil(i, bornes, lon_temoin):
+        scores = {c: 0.50 for c in CRITERIA}
+        scores["anomalie_geochimique"] = 1.0 if bornes[0] <= lon_temoin <= bornes[1] else 0.05
+        return scores
+
+    cfg, csv, dossier, atelier, liste = _banc_synthetique(
+        [("le Salat", 1.15, 42.98, "09"), ("l Arize", 1.36, 43.07, "09"),
+         ("le Galeizon", 3.95, 44.20, "30"), ("la Ceze", 4.20, 44.32, "30")], profil)
+
+    texte = rejeu.executer(cfg, dossier, atelier / "abl.txt", [],
+                           fichier_temoins=csv, ablation=True).read_text(encoding="utf-8")
+    deltas = {}
+    for ligne in texte.split("\n"):
+        morceaux = ligne.split()
+        if len(morceaux) == 6 and morceaux[0] in CRITERIA:
+            deltas[morceaux[0]] = float(morceaux[3])
+
+    verifier(len(deltas) == len([c for c in CRITERIA if cfg.weights.get(c, 0) > 0]),
+             f"chaque critere pondere est ablate ({len(deltas)} lignes)")
+    pire = min(deltas, key=deltas.get)
+    verifier(pire == "anomalie_geochimique",
+             f"le critere porteur est designe : « {pire} » ({deltas.get(pire):+.3f})")
+    verifier(deltas["anomalie_geochimique"] < -0.3,
+             "retirer le critere porteur ramene le classement pres du hasard")
+    autres = [v for c, v in deltas.items() if c != "anomalie_geochimique"]
+    verifier(all(abs(v) < 1e-9 for v in autres),
+             "aucun critere muet n'est accuse a tort")
+
+    # Deux regions dans le lot : la lecture severe doit les compter a part.
+    verifier(any("2/2" in l for l in texte.split("\n") if "(reference)" in l),
+             "les deux regions sont comptees separement")
+
+
 def cas_fenetres_de_validation():
     """Un groupe trop etale est scinde, jamais recadre.
 
@@ -739,7 +839,7 @@ def main() -> int:
                 cas_critere_absent_nest_pas_nul,
                 cas_bassin_reel_plutot_que_demi_disque,
                 cas_temoins_orpaillage, cas_rejeu_fidele,
-                cas_rejeu_de_ponderation,
+                cas_rejeu_de_ponderation, cas_ablation_attribue,
                 cas_fenetres_de_validation):
         cas()
 

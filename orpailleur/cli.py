@@ -130,6 +130,9 @@ def build_parser() -> argparse.ArgumentParser:
     rej.add_argument("--champ", default="score",
                      choices=["score", "piegeage", "disponibilite"], help="champ evalue")
     rej.add_argument("--temoins", default=None, help="fichier de temoins")
+    rej.add_argument("--ablation", action="store_true",
+                     help="retire chaque critere a son tour et mesure ce qu'on y "
+                          "perd : quel indice porte le signal ?")
 
     sonde = sub.add_parser("sonder",
                            help="explore les couches WFS reellement disponibles et utilisables")
@@ -221,7 +224,8 @@ def _reponderer(cfg: Config, args) -> int:
     print("Rejeu sur les fenetres deja calculees : aucun appel reseau.")
     print("Quelques secondes, contre pres de deux heures pour une passe complete.\n")
     chemin = rejeu.executer(cfg, args.dossier, args.sortie, variantes,
-                            champ=args.champ, fichier_temoins=args.temoins)
+                            champ=args.champ, fichier_temoins=args.temoins,
+                            ablation=args.ablation)
     print(f"\n{chemin.read_text(encoding='utf-8')}")
     print(f"Rapport ecrit dans : {chemin.resolve()}")
     return 0

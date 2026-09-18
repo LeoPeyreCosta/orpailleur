@@ -204,7 +204,8 @@ def evaluer_ponderation(fenetres, groupes, poids, penalite: float,
 
 
 def executer(cfg, dossier_fenetres, chemin_sortie, variantes,
-             champ: str = "score", fichier_temoins=None) -> Path:
+             champ: str = "score", fichier_temoins=None,
+             ablation: bool = False) -> Path:
     """Compare des ponderations sur les fenetres deja calculees.
 
     Aucun reseau, aucun recalcul de sous-score : quelques secondes la ou une
@@ -252,13 +253,20 @@ def executer(cfg, dossier_fenetres, chemin_sortie, variantes,
         Path(chemin_sortie).write_text("\n".join(lignes) + "\n", encoding="utf-8")
         return Path(chemin_sortie)
 
-    for nom, poids in variantes:
+    def mesurer(poids):
         for t in liste:
             t.segment, t.rang, t.note, t.echec = None, None, None, None
         retenus = evaluer_ponderation(fenetres, groupes, poids, penalite, projected, champ)
-        lignes += ["", "=" * terrain.LARGEUR, nom.center(terrain.LARGEUR),
-                   "=" * terrain.LARGEUR, ""]
-        lignes += terrain._rendre(retenus, 0)
+        return retenus, terrain.statistiques(retenus)
+
+    if ablation:
+        lignes += _table_ablation(cfg, mesurer)
+    else:
+        for nom, poids in variantes:
+            retenus, _ = mesurer(poids)
+            lignes += ["", "=" * terrain.LARGEUR, nom.center(terrain.LARGEUR),
+                       "=" * terrain.LARGEUR, ""]
+            lignes += terrain._rendre(retenus, 0)
 
     lignes += ["", "  " + "-" * (terrain.LARGEUR - 4),
                "  ATTENTION AUX ESSAIS REPETES. Chaque ponderation essayee est un",
@@ -270,3 +278,67 @@ def executer(cfg, dossier_fenetres, chemin_sortie, variantes,
     chemin = Path(chemin_sortie)
     chemin.write_text("\n".join(lignes) + "\n", encoding="utf-8")
     return chemin
+
+
+def _fraction(st) -> str:
+    return f"{st['sup_regions']}/{len(st['medianes_regions'])}"
+
+
+def _table_ablation(cfg, mesurer) -> list[str]:
+    """Retire chaque critere a son tour, et mesure ce qu'on y perd.
+
+    Ce n'est PAS du reglage : on ne retient pas le meilleur, on attribue. La
+    question posee est « quel indice porte le signal », et la reponse oriente
+    l'investissement -- si l'arsenic mesure porte tout, la suite est d'autres
+    traceurs geochimiques ; si ce sont les gites deduits, la suite est un
+    meilleur inventaire.
+
+    Chaque ligne repond a sa propre question, ce qui n'est pas la meme chose
+    que d'essayer vingt ponderations pour garder la plus flatteuse. La reserve
+    sur les essais repetes vaut quand meme : elle est rappelee dessous.
+    """
+    from . import terrain
+
+    reference = dict(cfg.weights)
+    _, base = mesurer(reference)
+    if base["mediane_riviere"] is None:
+        return ["  Aucun temoin rattache : rien a ablater."]
+
+    lignes = ["", "=" * terrain.LARGEUR,
+              "ABLATION : CE QUE CHAQUE CRITERE APPORTE".center(terrain.LARGEUR),
+              "=" * terrain.LARGEUR, "",
+              "Chaque critere est mis a zero tour a tour. La colonne « delta » dit",
+              "ce qu'on perd en le retirant : un critere dont le retrait ne change",
+              "rien n'apporte rien.", "",
+              f"    {'critere retire':<24}{'rivieres':>9}{'mediane':>9}{'delta':>8}"
+              f"{'regions':>9}{'p region':>10}",
+              f"    {'-' * 67}",
+              f"    {'(reference)':<24}{len(base['medianes_rivieres']):>9}"
+              f"{base['mediane_riviere']:>9.3f}{'—':>8}"
+              f"{_fraction(base):>9}{base['p_regions']:>10.4f}"]
+
+    resultats = []
+    for cle in model.CRITERIA:
+        if cfg.weights.get(cle, 0.0) <= 0:
+            continue
+        _, st = mesurer({**reference, cle: 0.0})
+        if st["mediane_riviere"] is None:
+            continue
+        resultats.append((cle, st, st["mediane_riviere"] - base["mediane_riviere"]))
+
+    # Du plus couteux a retirer au moins couteux : ce qui porte le signal en tete.
+    for cle, st, delta in sorted(resultats, key=lambda r: r[2]):
+        lignes.append(
+            f"    {cle[:24]:<24}{len(st['medianes_rivieres']):>9}"
+            f"{st['mediane_riviere']:>9.3f}{delta:>+8.3f}"
+            f"{_fraction(st):>9}{st['p_regions']:>10.4f}")
+
+    lignes += ["",
+               "  Un delta NEGATIF signifie que retirer le critere degrade : il",
+               "  portait donc du signal. Un delta nul ou positif signifie qu'il",
+               "  n'apportait rien, ou nuisait.", "",
+               "  Rappel d'echelle : les temoins jugent QUELLE RIVIERE, pas ou sur",
+               "  la riviere. Les criteres de piegeage ne peuvent donc pas etre",
+               "  departages ici, et leur delta proche de zero ne les disculpe ni",
+               "  ne les accuse -- il dit seulement que ce test ne les voit pas."]
+    return lignes
