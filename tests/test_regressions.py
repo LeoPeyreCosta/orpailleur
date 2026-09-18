@@ -677,6 +677,45 @@ def cas_rejeu_de_ponderation():
     verifier(extraire(reference) != extraire(variante),
              "changer un poids deplace bien les rangs")
 
+    # « cours d'eau sans nom » est une ETIQUETTE d'affichage, pas un nom. Relue
+    # telle quelle, elle empechait le repli par la distance -- reserve aux
+    # troncons anonymes -- et trois temoins rattaches par la passe complete
+    # disparaissaient silencieusement du rejeu.
+    from orpailleur import export
+    from orpailleur.geo import reproject
+    from shapely.geometry import shape
+
+    class _Anonyme:
+        def __init__(self, i, nom, dx, x, y):
+            self.index, self.chain_id, self.length = i, 0, 1000.0
+            self.geometry = LineString([(x + dx, y - 500), (x + dx, y + 500)])
+            self.props = {"nom": nom}
+            sc = {c: 0.5 for c in CRITERIA}
+            d = model.facteurs(sc, cfg.weights)
+            self.metrics = {"score": model.aggregate(sc, cfg.weights), "scores": sc,
+                            "piegeage": d["piegeage"], "disponibilite": d["disponibilite"],
+                            "explication": [], "lit_stagnant": False}
+
+    from orpailleur.geo import transformer as _tr
+    x, y = _tr("EPSG:4326", "EPSG:2154").transform(1.20, 45.48)
+    anonymes = [_Anonyme(0, None, 100, x, y), _Anonyme(1, "le Ruisseau nomme", 900, x, y)]
+    feats = export.segments_to_features(anonymes, "EPSG:2154")
+    verifier(feats[0]["properties"]["nom"] == export.SANS_NOM,
+             "l'export etiquette un troncon anonyme pour l'affichage")
+
+    class _Relu:
+        def __init__(self, f):
+            self.geometry = reproject(shape(f["geometry"]), "EPSG:4326", "EPSG:2154")
+            props = f["properties"]
+            if props.get("nom") == export.SANS_NOM:
+                props = {**props, "nom": None}
+            self.props, self.metrics = props, {"score": props["score"]}
+
+    egare = tm.Temoin("t", "Allier", "X", "03", "o", "haute", "s", 1.20, 45.48)
+    tm.rattacher([egare], [_Relu(f) for f in feats], "EPSG:2154")
+    verifier(egare.segment is not None,
+             "relue, l'etiquette redevient une absence de nom et le repli fonctionne")
+
     # Une fenetre etrangere doit etre refusee, pas acceptee en silence.
     intrus = json.loads((dossier / "terrain-01.geojson").read_text(encoding="utf-8"))
     intrus["metadata"]["emprise"] = [0.0, 0.0, 0.1, 0.1]

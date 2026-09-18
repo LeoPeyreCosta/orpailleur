@@ -12,6 +12,13 @@ from .scoring.model import CRITERIA, LABELS
 
 log = logging.getLogger(__name__)
 
+# Etiquette d'AFFICHAGE d'un troncon que la BD TOPO ne nomme pas. C'est une
+# etiquette, pas un nom : tout consommateur qui la relit doit la retraduire en
+# absence de nom. Le rejeu ne le faisait pas, et le repli par la distance --
+# reserve aux troncons sans nom -- ne pouvait donc plus jamais se declencher :
+# trois temoins rattaches par la passe complete disparaissaient du rejeu.
+SANS_NOM = "cours d'eau sans nom"
+
 
 def segments_to_features(segments, projected_crs: str, geographic_crs: str = "EPSG:4326"):
     features = []
@@ -21,7 +28,7 @@ def segments_to_features(segments, projected_crs: str, geographic_crs: str = "EP
         props: dict[str, Any] = {
             "id": seg.index,
             "brin": seg.chain_id,
-            "nom": seg.props.get("nom") or "cours d'eau sans nom",
+            "nom": seg.props.get("nom") or SANS_NOM,
             "source_donnees": seg.props.get("source"),
             "anomalie_station": seg.props.get("anomalie_station"),
             "anomalie_km": seg.props.get("anomalie_km"),
@@ -156,7 +163,7 @@ def write_report(path: str | Path, segments, top: int = 25) -> Path:
     for rank, seg in enumerate(ordered, 1):
         m = seg.metrics
         centre = seg.geometry.interpolate(seg.length / 2)
-        nom = seg.props.get("nom") or "cours d'eau sans nom"
+        nom = seg.props.get("nom") or SANS_NOM
         lines.append(f"{rank:>3}. {nom}  --  score {m.get('score', 0):.3f}"
                      f"  (confiance {m.get('confiance')})")
         lines.append(f"     Lambert-93 : {centre.x:.0f} E, {centre.y:.0f} N"

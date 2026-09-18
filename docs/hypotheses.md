@@ -41,6 +41,17 @@ disponibilité, et eux seuls.** Un delta d'ablation proche de zéro sur un
 critère de piégeage ne le disculpe ni ne l'accuse — il dit que ce test ne le
 voit pas. Le piégeage attend des relevés de terrain avec leurs négatifs.
 
+> **Correction du 18/09/2026, après H1.** Ce paragraphe est faux, et l'ablation
+> l'a montré : les deux plus gros deltas sont des critères de *piégeage*
+> (`low_gradient` −0,075, `slope_break` +0,023), loin devant les trois de
+> disponibilité. Le raisonnement oubliait une étape. Le rang d'un témoin est sa
+> position **à l'intérieur de sa fenêtre** — or à l'intérieur d'une fenêtre, la
+> disponibilité ne varie presque pas, et c'est le piégeage qui classe. Les
+> témoins testent donc bien le piégeage, mais à l'échelle du **tronçon de
+> rivière sur une dizaine de kilomètres**, avec le bruit d'un positionnement à
+> la commune — ni la rivière seule, ni le banc de graviers. Ce qui reste hors de
+> portée, c'est le choix entre deux tronçons voisins de 200 m.
+
 ---
 
 ## H1 — L'arsenic mesuré porte-t-il plus de signal que les gîtes déduits ?
@@ -99,6 +110,56 @@ Une ablation par critère, en quelques secondes, sans appel réseau.
 
 1 (celui-ci). Seuil de significativité applicable : 0,05.
 
-### Résultat
+### Résultat — 18/09/2026, code `37be8a9`
 
-*À remplir après exécution. Ne pas modifier ce qui précède.*
+```
+    critere retire           rivieres  mediane   delta  regions  p region
+    (reference)                    28    0.785       —      7/8    0.0352
+    low_gradient                   28    0.710  -0.075      8/8    0.0039
+    anomalie_geochimique           28    0.771  -0.014      7/8    0.0352
+    meander_inner_bend             28    0.780  -0.004      7/8    0.0352
+    ...
+    confluence                     28    0.795  +0.010      7/8    0.0352
+    upstream_source                28    0.795  +0.010      7/8    0.0352
+    slope_break                    28    0.808  +0.023      7/8    0.0352
+```
+
+**H1 n'est pas confirmée.**
+
+La direction prédite tient : delta(arsenic) = −0,014 est bien inférieur à
+delta(source amont) = +0,010, et c'est le seul des deux à être négatif. Mais
+c'est la clause de réfutation n° 2 qui s'applique — *« les deux deltas proches
+de zéro → aucun des deux ne porte le classement »*. Retirer entièrement
+l'arsenic coûte 0,014 de rang médian sur 0,785. Ce n'est rien.
+
+Ce qui survit du raisonnement : retirer `upstream_source` **améliore** le
+classement (+0,010). Le biais de l'inventaire des gîtes, invoqué pour motiver
+l'hypothèse, semble donc réel — mais l'arsenic ne le compense pas, il est
+simplement muet lui aussi. Les deux indices de disponibilité, qui pèsent
+ensemble 0,24, ne portent pas le résultat de 0,785.
+
+**Ce que je n'avais pas prévu**, et qui compte davantage : les deux plus gros
+deltas sont des critères de *piégeage*. `low_gradient` (poids 0,044) porte cinq
+fois plus que n'importe quel autre, et `slope_break` (poids 0,158, le plus
+lourd du modèle) **nuit** — le retirer améliore la médiane. Voir la correction
+de méthodologie ajoutée plus haut : le raisonnement qui excluait le piégeage de
+ce test était faux.
+
+### Réserves, à lire avant d'agir
+
+1. **Onze ablations, donc onze essais.** Le p de 0,0039 devient 0,043 après
+   correction de Bonferroni. Il passe encore, de justesse.
+2. **Trois témoins manquaient.** Ce passage a tourné avec un défaut du rejeu :
+   l'export remplace un nom absent par l'étiquette « cours d'eau sans nom », que
+   le rejeu prenait pour un vrai nom, empêchant le repli par la distance.
+   `allier`, `oust` et `cere` ont disparu — 28 cours d'eau au lieu de 31.
+   Corrigé depuis ; **l'ablation est à relancer** avant de rien conclure.
+3. **`low_gradient` est ambigu.** Le retirer baisse la médiane (0,785 → 0,710)
+   mais *améliore* le test des signes (7/8 → 8/8). Les deux mesurent des choses
+   différentes — effet et significativité — et elles divergent ici. Avec huit
+   régions, c'est une seule région qui bascule.
+
+### Essais dépensés
+
+12 au total (11 ablations + la variante de pondération du 18/09 à 08h52, qui
+donnait 0,782 contre 0,785 — sans effet). Seuil applicable : 0,05 / 12 ≈ 0,004.

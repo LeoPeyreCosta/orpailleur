@@ -60,7 +60,7 @@ minéralisation. Quand la géologie n'a pas pu être consultée du tout, la
 disponibilité vaut 0,55 — ni crédit ni pénalité — et le champ `confiance` le
 signale.
 
-### Les dix critères
+### Les onze critères
 
 | Critère | Question de terrain | Poids par défaut |
 |---|---|---|

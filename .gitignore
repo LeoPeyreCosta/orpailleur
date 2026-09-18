@@ -14,17 +14,35 @@ dist/
 
 # Sorties d'analyse : seul le jeu de demonstration est versionne, les analyses
 # reelles sont volumineuses et propres a chaque emprise.
-front/data/*.geojson
+#
+# Le motif doit traverser les sous-dossiers : « front/data/*.geojson » ne
+# franchit pas une barre oblique, si bien que les trente-quatre fenetres de
+# front/data/terrain/ et les quatre zones de front/data/controle/ n'etaient pas
+# ignorees du tout -- une quarantaine de gros fichiers proposes au commit a
+# chaque passage.
+front/data/**/*.geojson
 !front/data/demo.geojson
 !front/data/demo-gites.geojson
-front/data/*.txt
+front/data/**/*.txt
 data/cache/
 
-# Le rapport de diagnostic reste versionne : depot prive, aucun secret dedans
-# (URL de services publics, noms de couches, versions), et le pousser est le
-# moyen le plus simple de le transmettre.
+# Rapports produits A LA RACINE par les commandes : controle.txt, terrain.txt,
+# rejeu.txt, ablation.txt... Un rapport versionne se perime en silence, et deux
+# dumps de controle.txt ont deja ete analyses comme frais alors qu'ils dataient
+# d'une version anterieure du code. Ils se regenerent, ils ne se conservent pas.
+/*.txt
+
+# Deux exceptions : depot prive, aucun secret dedans (URL de services publics,
+# noms de couches, versions), et les pousser est le moyen le plus simple de les
+# transmettre.
 !diagnostic.txt
 !sonde.txt
+
+# Cache de geocodage des temoins : reconstruit a la demande par l'API Adresse.
+config/.temoins_geocodes.json
+
+# Caches d'outils
+.pytest_cache/
 
 # Systeme
 .DS_Store

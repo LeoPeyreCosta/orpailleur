@@ -35,6 +35,7 @@ from itertools import combinations
 from pathlib import Path
 from typing import Any
 
+from . import export
 from .scoring import model
 
 log = logging.getLogger(__name__)
@@ -191,12 +192,16 @@ def evaluer_ponderation(fenetres, groupes, poids, penalite: float,
     for fenetre, groupe in zip(fenetres, groupes):
         if fenetre is None:
             continue
-        segments = [
-            _Troncon(geom_proj, props, {champ: rejouer(props, scores, poids, penalite)
-                                        if champ == "score"
-                                        else model.facteurs(scores, poids).get(champ)})
-            for geom_proj, (_, props, scores) in zip(fenetre["projete"], fenetre["troncons"])
-        ]
+        segments = []
+        for geom_proj, (_, props, scores) in zip(fenetre["projete"], fenetre["troncons"]):
+            note = (rejouer(props, scores, poids, penalite) if champ == "score"
+                    else model.facteurs(scores, poids).get(champ))
+            # « cours d'eau sans nom » est une etiquette d'affichage, pas un nom.
+            # La relire telle quelle empechait le repli par la distance, reserve
+            # aux troncons anonymes.
+            if props.get("nom") == export.SANS_NOM:
+                props = {**props, "nom": None}
+            segments.append(_Troncon(geom_proj, props, {champ: note}))
         tm.rattacher(groupe, segments, projected)
         tm.evaluer(groupe, segments, champ=champ)
         retenus.extend(t for t in groupe if t.rang is not None)
