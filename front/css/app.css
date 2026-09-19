@@ -26,6 +26,80 @@ body {
 
 #carte { position: absolute; inset: 0; background: var(--fond); }
 
+/* -------------------------------------------------- recherche de lieu -- */
+
+.recherche { position: relative; }
+
+.recherche__champ { position: relative; display: flex; }
+
+.recherche__champ input {
+  width: 100%;
+  padding: 9px 30px 9px 11px;
+  color: var(--texte);
+  background: #1b212b;
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon);
+  font: inherit;
+  font-size: 13px;
+}
+.recherche__champ input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.recherche__champ input::-webkit-search-cancel-button { display: none; }
+
+.recherche__vider {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  margin-top: -11px;
+  padding: 0;
+  color: var(--texte-doux);
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+.recherche__vider:hover { color: var(--texte); background: #2b3444; }
+
+#suggestions {
+  position: absolute;
+  z-index: 1100;
+  left: 0;
+  right: 0;
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: #1b212b;
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  max-height: 260px;
+  overflow-y: auto;
+}
+#suggestions li {
+  padding: 7px 9px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12.5px;
+}
+#suggestions li:hover, #suggestions li.surligne { background: #2b3444; }
+#suggestions li b { display: block; font-weight: 600; }
+#suggestions li em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--texte-doux);
+}
+#suggestions .suggestions__vide,
+#suggestions .suggestions__erreur { cursor: default; color: var(--texte-doux); }
+#suggestions .suggestions__erreur { color: #f0c9a0; }
+#suggestions .suggestions__vide:hover,
+#suggestions .suggestions__erreur:hover { background: none; }
+
 /* ----------------------------------------------------------- panneaux -- */
 
 .panneau {
@@ -344,8 +418,13 @@ input[type=range]::-moz-range-thumb {
 }
 #bloc-poids:not([open]) > summary::after { content: " ▸"; }
 
-/* Une ligne qui prolonge la precedente sur la meme riviere. */
-#liste-cibles li.suite .corps b { color: var(--texte-doux); font-weight: 400; }
+/* Une ligne qui prolonge la precedente sur la meme riviere : le nom n'est pas
+   repete, et un filet d'indentation dit le rattachement sans couter de ligne. */
+#liste-cibles li.suite .corps b { display: none; }
+#liste-cibles li.suite .corps {
+  padding-left: 9px;
+  border-left: 1px solid var(--bord);
+}
 
 @media (max-width: 1100px) {
   .panneau--gauche { width: 280px; bottom: auto; max-height: 56vh; }

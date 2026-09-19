@@ -23,6 +23,19 @@
     <p class="sous-titre">Ciblage des tronçons propices aux dépôts d'or alluvionnaire</p>
   </header>
 
+  <section class="recherche">
+    <h2>Aller à un lieu</h2>
+    <div class="recherche__champ">
+      <input type="search" id="lieu" autocomplete="off" spellcheck="false"
+             placeholder="Commune, lieu-dit, adresse…"
+             aria-label="Chercher une commune, un lieu-dit ou une adresse"
+             aria-autocomplete="list" aria-controls="suggestions">
+      <button id="vider-lieu" class="recherche__vider" hidden
+              title="Effacer" aria-label="Effacer">×</button>
+    </div>
+    <ul id="suggestions" role="listbox" hidden></ul>
+  </section>
+
   <section>
     <h2>Nouvelle analyse</h2>
     <button id="tracer-zone" class="bouton">Sélectionner une zone sur la carte</button>

@@ -26,8 +26,14 @@ const ETAT = {
 
 /* ------------------------------------------------------------------ carte -- */
 
+// Emprise de la France metropolitaine, faute de mieux : c'est le perimetre de
+// l'outil, et non une region choisie. Des qu'un jeu de donnees est charge,
+// « chargerJeu » recadre sur lui ; la recherche de lieu, elle, permet d'aller
+// ou l'on veut sans partir d'un point arbitraire.
+const FRANCE = [[41.30, -5.20], [51.15, 9.60]];
+
 const carte = L.map('carte', { zoomControl: true, preferCanvas: true })
-  .setView([45.85, 1.25], 9);
+  .fitBounds(FRANCE);
 // En bas a GAUCHE, l'echelle passait sous le panneau et restait illisible.
 L.control.scale({ imperial: false, position: 'bottomright' }).addTo(carte);
 
@@ -132,6 +138,130 @@ function brancherPoignee() {
   document.addEventListener('touchend', relacher);
 
   carte.on('move zoom zoomend viewreset resize', majPoignee);
+}
+
+/* ------------------------------------------------------ recherche de lieu -- */
+
+/* Base Adresse Nationale : service public, sans cle ni quota d'inscription,
+ * deja employe cote Python pour geocoder les communes des temoins. Elle couvre
+ * les communes, les LIEUX-DITS (type « locality ») et les adresses, ce qui est
+ * exactement ce qu'on cherche : les coins d'orpaillage se designent par un
+ * lieu-dit bien plus souvent que par une adresse.
+ */
+const BAN = 'https://api-adresse.data.gouv.fr/search/';
+
+// Un lieu-dit se regarde de plus pres qu'une commune, une adresse de plus pres
+// encore : le zoom d'arrivee suit la precision du resultat.
+const ZOOM_PAR_TYPE = { municipality: 12, locality: 14, street: 16, housenumber: 17 };
+
+const RECHERCHE = { marqueur: null, minuterie: null, resultats: [], surligne: -1 };
+
+function fermerSuggestions() {
+  const boite = document.getElementById('suggestions');
+  boite.hidden = true;
+  boite.innerHTML = '';
+  RECHERCHE.resultats = [];
+  RECHERCHE.surligne = -1;
+}
+
+function rendreSuggestions() {
+  const boite = document.getElementById('suggestions');
+  if (!RECHERCHE.resultats.length) {
+    boite.hidden = false;
+    boite.innerHTML = '<li class="suggestions__vide">Aucun lieu de ce nom.</li>';
+    return;
+  }
+  boite.hidden = false;
+  boite.innerHTML = RECHERCHE.resultats.map((f, i) => {
+    const p = f.properties;
+    return `<li role="option" data-rang="${i}"${i === RECHERCHE.surligne ? ' class="surligne"' : ''}>
+        <b>${p.label}</b><em>${p.context || ''}</em>
+      </li>`;
+  }).join('');
+  boite.querySelectorAll('li[data-rang]').forEach((element) => {
+    element.addEventListener('mousedown', (e) => {
+      e.preventDefault();                      // ne pas perdre le focus avant le clic
+      allerAu(RECHERCHE.resultats[Number(element.dataset.rang)]);
+    });
+  });
+}
+
+async function chercherLieu(texte) {
+  if (texte.trim().length < 3) { fermerSuggestions(); return; }
+  try {
+    const reponse = await fetch(
+      `${BAN}?q=${encodeURIComponent(texte.trim())}&limit=7&autocomplete=1`);
+    if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
+    RECHERCHE.resultats = (await reponse.json()).features || [];
+    RECHERCHE.surligne = -1;
+    rendreSuggestions();
+  } catch (erreur) {
+    // Un champ qui ne repond rien laisse croire que le lieu n'existe pas :
+    // on distingue donc le service injoignable du resultat vide.
+    RECHERCHE.resultats = [];
+    const boite = document.getElementById('suggestions');
+    boite.hidden = false;
+    boite.innerHTML = `<li class="suggestions__erreur">Service d\u2019adresses
+      injoignable (${erreur.message}). Vérifiez la connexion.</li>`;
+  }
+}
+
+function allerAu(resultat) {
+  if (!resultat) return;
+  const [lon, lat] = resultat.geometry.coordinates;
+  carte.flyTo([lat, lon], ZOOM_PAR_TYPE[resultat.properties.type] || 13,
+              { duration: 0.8 });
+  if (RECHERCHE.marqueur) carte.removeLayer(RECHERCHE.marqueur);
+  RECHERCHE.marqueur = L.circleMarker([lat, lon], {
+    radius: 9, color: '#d8b34a', weight: 2, fillColor: '#d8b34a', fillOpacity: 0.2,
+  }).addTo(carte).bindTooltip(resultat.properties.label);
+  document.getElementById('lieu').value = resultat.properties.label;
+  document.getElementById('vider-lieu').hidden = false;
+  fermerSuggestions();
+}
+
+function brancherRecherche() {
+  const champ = document.getElementById('lieu');
+  const vider = document.getElementById('vider-lieu');
+
+  champ.addEventListener('input', () => {
+    vider.hidden = !champ.value;
+    clearTimeout(RECHERCHE.minuterie);
+    // Une requete par frappe saturerait le service : on attend la pause.
+    RECHERCHE.minuterie = setTimeout(() => chercherLieu(champ.value), 250);
+  });
+
+  champ.addEventListener('keydown', (event) => {
+    const n = RECHERCHE.resultats.length;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (!n) return;
+      event.preventDefault();
+      const pas = event.key === 'ArrowDown' ? 1 : -1;
+      RECHERCHE.surligne = RECHERCHE.surligne < 0
+        ? (pas > 0 ? 0 : n - 1)
+        : (RECHERCHE.surligne + pas + n) % n;
+      rendreSuggestions();
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      allerAu(RECHERCHE.resultats[RECHERCHE.surligne >= 0 ? RECHERCHE.surligne : 0]);
+    } else if (event.key === 'Escape') {
+      // Avant le raccourci global, qui annule la selection d'emprise.
+      event.stopPropagation();
+      fermerSuggestions();
+    }
+  });
+
+  vider.addEventListener('click', () => {
+    champ.value = '';
+    vider.hidden = true;
+    fermerSuggestions();
+    if (RECHERCHE.marqueur) { carte.removeLayer(RECHERCHE.marqueur); RECHERCHE.marqueur = null; }
+    champ.focus();
+  });
+
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('.recherche')) fermerSuggestions();
+  });
 }
 
 /* ------------------------------------------------------------- symbologie -- */
@@ -333,7 +463,7 @@ function rafraichirListe() {
         <span class="rang">${i + 1}</span>
         <span class="pastille" style="background:${couleurScore(p._score)}"></span>
         <span class="corps">
-          <b>${memeRiviere ? '↳' : p.nom}</b>
+          <b>${p.nom}</b>
           <em>${p._score.toFixed(3).replace('.', ',')} · ${reperes.join(' · ')}</em>
         </span>
       </li>`;
@@ -697,7 +827,7 @@ function afficherEchec(message) {
 
 /* ------------------------------------------------------------ chargement -- */
 
-async function chargerJeu(nom) {
+async function chargerJeu(nom, cadrer = true) {
   const reponse = await fetch(`data/${nom}`);
   if (!reponse.ok) throw new Error(`Impossible de lire data/${nom} (HTTP ${reponse.status})`);
   const donnees = await reponse.json();
@@ -724,7 +854,12 @@ async function chargerJeu(nom) {
 
   construireCurseurs();
   recalculer();
-  carte.fitBounds(ETAT.couche.getBounds(), { padding: [40, 40] });
+  // Au tout premier chargement on NE recadre PAS : le jeu de demonstration
+  // ouvrait la carte sur le Limousin, ce qui donne a croire que l'outil y est
+  // cantonne. La vue reste sur la France entiere, et c'est la recherche de
+  // lieu qui emmene ou l'on veut. Choisir un jeu dans la liste, ou terminer
+  // une analyse, recadre en revanche : c'est alors une demande explicite.
+  if (cadrer) carte.fitBounds(ETAT.couche.getBounds(), { padding: [40, 40] });
 
   // Couche de gites associee, par convention de nommage.
   await chargerGites(nom.replace(/\.geojson$/, '-gites.geojson'));
@@ -760,6 +895,7 @@ async function demarrer() {
   remplirSelecteursFonds();
   appliquerFond(document.getElementById('fond-principal'), 'fondPrincipal');
   brancherPoignee();
+  brancherRecherche();
 
   document.getElementById('fond-principal').addEventListener('change', (e) =>
     appliquerFond(e.target, 'fondPrincipal'));
@@ -825,7 +961,7 @@ async function demarrer() {
   select.addEventListener('change', () => chargerJeu(select.value).catch(signalerErreur));
 
   const premier = await rafraichirListeJeux();
-  await chargerJeu(premier).catch(signalerErreur);
+  await chargerJeu(premier, false).catch(signalerErreur);
 }
 
 demarrer();
