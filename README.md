@@ -254,17 +254,48 @@ de 1/20 par le seul hasard. Le p affiché ne vaut que pour *une* hypothèse pos�
 d'avance. Notez ce que vous essayez, et divisez votre seuil par le nombre
 d'essais. Le rapport le rappelle en pied de page.
 
+### Ce que la validation établit, et ce qu'elle n'établit pas
+
+Trois échelles, trois verdicts différents. Les confondre serait le plus sûr
+moyen de se tromper.
+
+| échelle | ce qui la teste | verdict |
+|---|---|---|
+| **région** — y a-t-il de l'or ici ? | 4 zones de contrôle (`controler`) | **établi** : l'Eure crayeuse plafonne à 0,20, les zones aurifères montent bien plus haut |
+| **tronçon dans sa fenêtre** — où sur cette rivière ? | 48 témoins d'orpaillage | **indiscernable de la pente locale seule** |
+| **200 m** — quel banc de graviers ? | rien | **non testé** |
+
+La ligne du milieu mérite le détail, parce qu'elle a coûté trois hypothèses
+pré-inscrites (voir [`docs/hypotheses.md`](docs/hypotheses.md)).
+
+Le rang médian par cours d'eau est de 0,761 sur 31 cours d'eau — nettement
+au-dessus du hasard. Mais **la pente locale seule obtient 0,828**, et opposés
+témoin par témoin, le modèle l'emporte sur 13 cours d'eau contre 18 : ni l'un
+ni l'autre n'est significatif (p = 0,86 et p = 0,24). Dix critères de plus
+n'ajoutent rien de mesurable à cette échelle.
+
+Deux raisons, et aucune n'est un défaut du modèle :
+
+- **les témoins sont tous en pays aurifère.** Aucun n'est en zone stérile, donc
+  la disponibilité — la moitié du modèle — n'a aucun contraste à exploiter.
+  C'est le contrôle en zones connues qui la teste, et il la valide ;
+- **les témoins sont des sites d'orpaillage de loisir**, donc plats et
+  accessibles par construction. L'accessibilité seule les classe à 0,744, à
+  peine moins que le modèle entier. Le recrutement est confondu avec ce qu'on
+  mesure.
+
+Ce jeu de témoins a donc dit tout ce qu'il pouvait dire. Continuer à régler les
+poids dessus reviendrait à ajuster du bruit et un biais de recrutement.
+
 ### Sur le terrain, depuis le téléphone
 
 `front/terrain/` est un carnet de terrain : une page autonome, sans dépendance
 ni appel serveur, qui donne la position GPS, le tronçon sur lequel on se trouve
 et son score — et surtout qui **enregistre ce qu'on y a trouvé**.
 
-C'est un collecteur avant d'être un oracle, et l'ordre compte. Le facteur de
-**piégeage** — celui qui distingue deux tronçons voisins — n'est pas validé à
-cette échelle : les 31 cours d'eau validés à 0,754 ont testé la disponibilité,
-c'est-à-dire *quelle rivière*, pas *où sur la rivière*. La page le dit à chaque
-consultation.
+C'est un collecteur avant d'être un oracle, et l'ordre compte : à l'échelle du
+tronçon, le modèle s'est révélé **indiscernable de la seule pente locale** (voir
+plus bas). La page le dit à chaque consultation.
 
 Ce qui manque au projet, ce sont des positions précises avec un résultat, et
 **autant de négatifs que de positifs sur la même rivière** : sans endroits où

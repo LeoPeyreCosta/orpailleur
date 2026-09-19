@@ -361,6 +361,70 @@ d'espérer mieux.
 
 16 (14 + ces deux comparaisons). Seuil applicable : 0,05 / 16 ≈ 0,003.
 
-### Résultat
+### Résultat — 19/09/2026, code `dc01fdc`
 
-*À remplir après exécution. Ne pas modifier ce qui précède.*
+46 témoins, 31 cours d'eau, 8 régions.
+
+| le modèle contre… | écart médian par cours d'eau | le modèle l'emporte sur |
+|---|---|---|
+| `pente_locale` | **−0,049** | 13/31 (p = 0,86) |
+| `acces` | +0,088 | 19/31 (p = 0,14) |
+
+**La prédiction est confirmée, sur les deux points.** J'annonçais un écart entre
+−0,10 et 0,00 : il vaut −0,049. J'annonçais une victoire sur moins de la moitié
+des cours d'eau : 13 sur 31, soit 42 %. C'est la première prédiction juste de
+cette série, et celle que j'aurais préféré manquer.
+
+### Le chiffre qui n'est dans aucun des deux rapports
+
+Le test inverse. La pente l'emporte sur 18/31 cours d'eau, **p = 0,24** — pas
+significatif non plus. La formulation exacte n'est donc pas « la pente bat le
+modèle », mais :
+
+> **Le modèle et la pente locale seule sont statistiquement indiscernables.**
+
+Ce qui est le constat le plus sévère possible pour dix critères supplémentaires :
+non pas qu'ils nuisent, mais qu'ils n'ajoutent *rien de mesurable*.
+
+Contre l'accessibilité, le modèle fait nominalement mieux (+0,088, 19/31), mais
+p = 0,14, et par région c'est 4/8 — exactement pile ou face. Il se place donc
+entre les deux variables brutes, sans se distinguer nettement de l'une ni de
+l'autre.
+
+### Ce que ça ne dit pas
+
+Cela ne condamne pas le modèle, et il faut être précis sur la portée. Trois
+échelles, trois verdicts :
+
+- **région** — y a-t-il de l'or ici ? Testé par les quatre zones de contrôle,
+  pas par les témoins. L'Eure crayeuse plafonne à 0,20 : **établi** ;
+- **tronçon dans sa fenêtre** — où sur cette rivière ? C'est ce que les témoins
+  testent : **indiscernable de la pente seule** ;
+- **200 m** — quel banc de graviers ? **Non testé**, faute de vérité terrain.
+
+### Conclusion : ce jeu de témoins est épuisé
+
+Il a dit tout ce qu'il pouvait dire, et deux biais l'empêchent d'en dire plus :
+
+1. **aucun témoin en zone stérile** — pas de contraste sur la disponibilité,
+   donc aucune puissance pour juger la moitié du modèle ;
+2. **recrutement confondu avec la mesure** — des sites de loisir sont plats et
+   accessibles par construction, exactement ce que le modèle récompense.
+
+**Continuer à régler les poids sur ces témoins reviendrait à ajuster du bruit et
+un biais de recrutement.** Le journal s'arrête ici pour cette voie.
+
+### Ce qui débloquerait la suite, par ordre de valeur
+
+1. **Des relevés de terrain avec leurs négatifs** (carnet `front/terrain/`).
+   Seule route vers l'échelle du tronçon, et seule donnée non confondue :
+   tes négatifs seront sur les mêmes rivières, aux mêmes accès, avec les mêmes
+   pentes que tes positifs.
+2. **Des zones de contrôle stériles supplémentaires**, pour renforcer la seule
+   échelle où le modèle est établi — une seule Eure fonde peu.
+3. **La géologie au 1/50 000**, qui remplacerait le critère `placer_host`
+   alimenté au millionième. Indépendant de tout ce qui précède.
+
+### Essais dépensés
+
+18. Seuil applicable : 0,05 / 18 ≈ 0,0028.

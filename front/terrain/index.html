@@ -23,11 +23,12 @@
   2. Le soleil. Fort contraste, gros caracteres, grandes cibles tactiles. Un
      ecran de telephone a midi sur un banc de graviers ne pardonne rien.
 
-  3. Collecteur avant oracle. Le facteur de piegeage -- celui qui distingue
-     deux troncons voisins -- n'est PAS valide a cette echelle. Les 31 cours
-     d'eau valides a 0,754 ont teste la disponibilite, c'est-a-dire QUELLE
-     riviere, pas OU sur la riviere. Afficher un score ici sans le dire
-     donnerait une precision que le modele n'a pas encore, et pire :
+  3. Collecteur avant oracle. Le score classe un troncon parmi ceux de sa
+     fenetre, et a cette echelle le modele s'est revele INDISCERNABLE de la
+     seule pente locale sur 31 cours d'eau -- il gagne sur 13, la pente sur
+     18, aucun des deux significativement. Ce qui est etabli, c'est qu'il
+     ecarte les regions steriles : l'Eure crayeuse plafonne a 0,20. Afficher
+     un score ici sans le dire donnerait une precision qu'il n'a pas, et pire :
      prospecter la ou le modele indique contaminerait l'echantillon qui doit
      justement le juger. D'ou l'ordre des choses a l'ecran -- on note d'abord,
      on consulte ensuite -- et l'avertissement permanent sur le score.
@@ -552,11 +553,13 @@ function rendreVerdict() {
              '</span><b>' + (c.c != null ? c.c.toFixed(3) : '') + '</b></div>' +
              '<div class="jauge"><i style="width:' + (part * 100).toFixed(0) + '%"></i></div></div>';
     }).join('') + '</div>' : '') +
-    '<p class="reserve">Le <b>piégeage</b> n’est pas encore validé à ' +
-    'cette échelle : les 31 cours d’eau validés ont testé la ' +
-    'disponibilité, c’est-à-dire le choix de la rivière, pas celui ' +
-    'du tronçon. Prends ce chiffre comme une hypothèse à vérifier ' +
-    '— c’est exactement ce que tes relévés servent à faire.</p>';
+    '<p class="reserve">Ce score classe le tronçon parmi ceux de sa ' +
+    'fenêtre. À cette échelle, sur 31 cours d’eau, le modèle n’a pas fait ' +
+    'mieux qu’une <b>seule</b> variable — la pente locale — dont il est ' +
+    'statistiquement indiscernable. Ce qui est établi, c’est qu’il écarte ' +
+    'les régions stériles : l’Eure crayeuse plafonne à 0,20. Prends donc ce ' +
+    'chiffre comme une hypothèse, et non comme une prédiction — tes relevés ' +
+    'sont ce qui permettra un jour de la vérifier.</p>';
 }
 
 function fmt(v) { return v == null ? '—' : Number(v).toFixed(2); }
