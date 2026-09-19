@@ -263,6 +263,104 @@ reste du modèle.
 
 14 (12 + ces deux contrôles). Seuil applicable : 0,05 / 14 ≈ 0,0036.
 
+### Résultat — 18/09/2026, code `b2bc55a`
+
+| ce qui classe les témoins | rang médian par cours d'eau |
+|---|---|
+| le modèle entier, onze critères | **0,761** |
+| proximité d'une voie, seule | **0,744** |
+| pente locale, seule | **0,828** |
+
+**La prédiction tombe juste, et c'est la mauvaise nouvelle.** J'annonçais
+0,65–0,80 pour l'accessibilité : elle vaut 0,744, à la frontière de la branche
+« soupçon sérieux ». Le modèle entier ne fait pas mieux qu'une distance à la
+route.
+
+Pire, et non prévu : **la pente locale seule, variable brute et non pondérée,
+classe les témoins mieux que le modèle entier** — 0,828 contre 0,761, avec 8/8
+régions au-dessus du hasard (p = 0,0039) contre 7/8 pour le modèle. Dix
+critères de plus font perdre sept centièmes.
+
+### Ce qui sauve le modèle, et qu'il faut dire en même temps
+
+Un fait du dépôt, vérifiable : **l'Eure à Chartres — la Beauce, donc plate —
+plafonne à 0,200** et sert de zone stérile de contrôle. Si la platitude seule
+produisait le score, l'Eure serait notée haut. Elle ne l'est pas : la
+disponibilité l'en empêche.
+
+D'où la lecture cohérente des deux résultats, H1 compris :
+
+- **entre régions** (Eure crayeuse contre Salat pyrénéen), la disponibilité
+  fait tout le travail, et le contrôle en zones connues le mesure ;
+- **à l'intérieur d'une région aurifère**, elle ne varie plus, et c'est la
+  géométrie qui classe — dominée par la pente.
+
+Et cela **explique le résultat nul de H1** : aucun de nos quarante-huit témoins
+n'est en zone stérile. Il n'existe aucun contraste de disponibilité dans
+l'échantillon, donc aucune puissance pour juger les gîtes ou l'arsenic.
+L'ablation ne disait pas « ces indices sont inutiles », elle disait « ce test
+ne peut rien en dire ». Je l'avais écrit pour le piégeage, à tort ; c'était
+vrai de la disponibilité.
+
+### Essais dépensés
+
+14. Seuil applicable : 0,05 / 14 ≈ 0,0036.
+
+---
+
+## H3 — Le modèle bat-il la pente locale, témoin par témoin ?
+
+**Posée le 19/09/2026, avant tout résultat. Code `b2bc55a`.**
+
+### La question
+
+Les agrégats de H2 comparent deux médianes calculées séparément. Ils ne disent
+pas si, **pour un témoin donné**, le modèle fait mieux ou moins bien que la
+pente seule. C'est pourtant la seule formulation qui tranche : les dix autres
+critères ajoutent-ils quelque chose, ou diluent-ils le seul signal utile ?
+
+### Pourquoi pas l'appariement
+
+La méthode naturelle — ne comparer un témoin qu'aux tronçons *aussi plats et
+aussi accessibles que lui* — a été implémentée puis écartée à l'essai : elle
+échoue précisément là où il faudrait. Un témoin situé à l'extrême des deux
+variables n'a aucun comparable dans sa fenêtre et se trouve écarté. Or c'est le
+cas de beaucoup de sites de loisir, plats **et** accessibles par construction.
+Sur banc synthétique, tous les témoins étaient rejetés.
+
+La comparaison appariée du **même témoin sous deux classements** n'a pas ce
+défaut : chaque témoin fournit un écart, aucun n'est perdu.
+
+### La prédiction
+
+**Le modèle perdra.** Écart médian par cours d'eau entre **−0,10 et 0,00**, et
+victoire sur **moins de la moitié** des cours d'eau.
+
+C'est la conclusion qui découle de H2, et je la pose telle quelle plutôt que
+d'espérer mieux.
+
+### Ce que chaque issue signifie
+
+- **écart clairement négatif, victoire < 50 %** → les dix autres critères
+  diluent le seul signal que le test peut voir. Cela ne condamne pas le modèle
+  (voir l'Eure), mais condamne cette validation-ci : elle ne sait mesurer que
+  de la géométrie, et une seule variable y suffit ;
+- **écart autour de zéro** → le modèle n'ajoute ni ne retranche, il reformule
+  la pente de façon compliquée ;
+- **écart positif, victoire > 50 %** → ma lecture de H2 est fausse, et
+  l'agrégat masquait un apport réel. Ce serait une bonne surprise.
+
+### La commande
+
+```bash
+./orp reponderer --contre pente_locale --sortie contre-pente.txt
+./orp reponderer --contre acces --sortie contre-acces.txt
+```
+
+### Essais dépensés
+
+16 (14 + ces deux comparaisons). Seuil applicable : 0,05 / 16 ≈ 0,003.
+
 ### Résultat
 
 *À remplir après exécution. Ne pas modifier ce qui précède.*

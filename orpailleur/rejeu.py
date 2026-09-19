@@ -208,12 +208,158 @@ def _note_de_controle(props, champ: str) -> float:
     return _PIRE if valeur is None else -float(valeur)
 
 
+# Appariement. Le rang brut compare un temoin a TOUS les troncons de sa
+# fenetre, y compris aux gorges ou l'on ne descend pas et aux ruisseaux sans
+# route. Or les temoins sont des sites d'orpaillage de loisir : ils sont
+# accessibles et a pente douce par construction, et le controle l'a mesure --
+# pente seule 0,828, acces seul 0,744, contre 0,761 pour le modele entier.
+#
+# Comparer un temoin aux seuls troncons AUSSI plats et AUSSI accessibles que lui
+# retire ces deux explications concurrentes du calcul. Ce qui reste au-dessus de
+# 0,5 est ce que le modele sait en propre.
+CALIPER = 0.15          # ecart de rang tolere sur chaque variable d'appariement
+MIN_PAIRS = 15          # en deca, le rang n'a plus de sens : le temoin est ecarte
+
+
+def _rangs_internes(valeurs: list[float]) -> list[float]:
+    """Rang moyen de chaque valeur dans sa propre liste, de 0 a 1."""
+    n = len(valeurs)
+    if not n:
+        return []
+    ordre = sorted(range(n), key=lambda i: valeurs[i])
+    rangs = [0.0] * n
+    i = 0
+    while i < n:
+        j = i
+        while j < n and valeurs[ordre[j]] == valeurs[ordre[i]]:
+            j += 1
+        moyen = ((i + j - 1) / 2.0) / max(n - 1, 1)
+        for k in range(i, j):
+            rangs[ordre[k]] = moyen
+        i = j
+    return rangs
+
+
+def _inverse(props, cle, pire):
+    valeur = props.get(cle)
+    return pire if valeur is None else -float(valeur)
+
+
+def _rangs_par_temoin(fenetres, groupes, poids, penalite, projected, champ, liste):
+    for t in liste:
+        t.segment, t.rang, t.note, t.echec = None, None, None, None
+    retenus = evaluer_ponderation(fenetres, groupes, poids, penalite, projected, champ)
+    return {id(t): t.rang for t in retenus}
+
+
+def comparer_a(fenetres, groupes, poids, penalite, projected, liste,
+               champ: str, reference: str) -> list:
+    """Le modele bat-il une variable brute, temoin par temoin ?
+
+    L'appariement -- ne comparer un temoin qu'aux troncons aussi plats et aussi
+    accessibles que lui -- echoue precisement la ou il faudrait : un temoin
+    situe a l'extreme des deux variables n'a aucun comparable, et se trouve
+    ecarte. Or c'est le cas de beaucoup de sites de loisir, plats ET accessibles.
+
+    La comparaison appariee du MEME temoin sous deux classements n'a pas ce
+    defaut : chaque temoin fournit un ecart, aucun n'est perdu. La question
+    devient « le modele classe-t-il ce temoin mieux que ne le ferait la pente
+    seule ? », et la reponse se lit comme un test des signes.
+    """
+    du_modele = _rangs_par_temoin(fenetres, groupes, poids, penalite, projected,
+                                  champ, liste)
+    de_la_reference = _rangs_par_temoin(fenetres, groupes, poids, penalite, projected,
+                                        reference, liste)
+    ecarts = []
+    for t in liste:
+        a, b = du_modele.get(id(t)), de_la_reference.get(id(t))
+        if a is not None and b is not None:
+            ecarts.append((t, a - b))
+    return ecarts
+
+
+def _table_comparaison(ecarts, champ: str, reference: str) -> list[str]:
+    from . import terrain
+
+    if not ecarts:
+        return ["  Aucun temoin classe sous les deux angles : comparaison impossible."]
+
+    par_riviere: dict[str, list[float]] = {}
+    regions: dict[str, str] = {}
+    for temoin, ecart in ecarts:
+        par_riviere.setdefault(temoin.cle_cours_d_eau, []).append(ecart)
+        regions.setdefault(temoin.cle_cours_d_eau, terrain.region(temoin.departement))
+    medianes = {c: terrain._mediane(v) for c, v in par_riviere.items()}
+
+    par_region: dict[str, list[float]] = {}
+    for cle, valeur in medianes.items():
+        par_region.setdefault(regions[cle], []).append(valeur)
+    med_reg = {r: terrain._mediane(v) for r, v in par_region.items()}
+
+    gagne_riv = sum(1 for v in medianes.values() if v > 0)
+    gagne_reg = sum(1 for v in med_reg.values() if v > 0)
+    lignes = ["", "=" * terrain.LARGEUR,
+              f"LE MODELE CONTRE « {reference} » SEUL".center(terrain.LARGEUR),
+              "=" * terrain.LARGEUR, "",
+              "  Chaque temoin est classe deux fois : par le modele entier, puis par",
+              f"  la seule variable « {reference} ». L'ecart dit ce que les dix autres",
+              "  criteres apportent -- ou coutent. Un ecart NEGATIF signifie que la",
+              "  variable brute, seule, classe le temoin mieux que le modele.", "",
+              f"  {len(ecarts)} temoin(s), {len(medianes)} cours d'eau, {len(med_reg)} region(s)",
+              "",
+              f"  Ecart median par temoin        {terrain._mediane([e for _, e in ecarts]):+.3f}",
+              f"  Ecart median par cours d'eau   {terrain._mediane(list(medianes.values())):+.3f}"
+              "   <- le chiffre qui compte",
+              f"  Ecart median par region        {terrain._mediane(list(med_reg.values())):+.3f}",
+              "",
+              f"  Le modele l'emporte sur   {gagne_riv}/{len(medianes)} cours d'eau   "
+              f"p = {terrain.binomiale_sup(gagne_riv, len(medianes)):.4f}",
+              f"                            {gagne_reg}/{len(med_reg)} region(s)   "
+              f"p = {terrain.binomiale_sup(gagne_reg, len(med_reg)):.4f}",
+              "", "  Par region :",
+              f"    {'region':<18}{'rivieres':>9}{'ecart median':>15}"]
+    for nom, valeur in sorted(med_reg.items(), key=lambda kv: -kv[1]):
+        marque = "+" if valeur > 0 else "-"
+        lignes.append(f"  {marque} {nom:<18}{len(par_region[nom]):>9}{valeur:>+15.3f}")
+    return lignes
+
+
+def evaluer_apparie(groupe, segments, props_par_segment, champ: str,
+                    caliper: float = CALIPER, min_pairs: int = MIN_PAIRS) -> int:
+    """Classe chaque temoin parmi ses seuls comparables. Rend le nombre d'ecartes."""
+    from . import temoins as tm
+
+    notes = [s.metrics.get(champ) or 0.0 for s in segments]
+    plat = _rangs_internes([_inverse(p, "pente_locale", -1e9) for p in props_par_segment])
+    proche = _rangs_internes([_inverse(p, "acces_m", -1e12) for p in props_par_segment])
+    position = {id(s): i for i, s in enumerate(segments)}
+
+    ecartes = 0
+    for temoin in groupe:
+        if temoin.segment is None:
+            continue
+        i = position.get(id(temoin.segment))
+        if i is None:
+            continue
+        pairs = [j for j in range(len(segments))
+                 if abs(plat[j] - plat[i]) <= caliper
+                 and abs(proche[j] - proche[i]) <= caliper]
+        if len(pairs) < min_pairs:
+            temoin.rang, temoin.note = None, None
+            ecartes += 1
+            continue
+        temoin.note = notes[i]
+        temoin.rang = tm._percentile(notes[i], [notes[j] for j in pairs])
+    return ecartes
+
+
 def evaluer_ponderation(fenetres, groupes, poids, penalite: float,
-                        projected: str, champ: str = "score"):
+                        projected: str, champ: str = "score",
+                        apparie: bool = False):
     """Rang de chaque temoin sous une ponderation donnee."""
     from . import temoins as tm
 
-    retenus = []
+    retenus, ecartes = [], 0
     for fenetre, groupe in zip(fenetres, groupes):
         if fenetre is None:
             continue
@@ -233,13 +379,17 @@ def evaluer_ponderation(fenetres, groupes, poids, penalite: float,
             segments.append(_Troncon(geom_proj, props, {champ: note}))
         tm.rattacher(groupe, segments, projected)
         tm.evaluer(groupe, segments, champ=champ)
+        if apparie:
+            ecartes += evaluer_apparie(groupe, segments,
+                                       [s.props for s in segments], champ)
         retenus.extend(t for t in groupe if t.rang is not None)
-    return retenus
+    return (retenus, ecartes) if apparie else retenus
 
 
 def executer(cfg, dossier_fenetres, chemin_sortie, variantes,
              champ: str = "score", fichier_temoins=None,
-             ablation: bool = False) -> Path:
+             ablation: bool = False, apparie: bool = False,
+             contre: str | None = None) -> Path:
     """Compare des ponderations sur les fenetres deja calculees.
 
     Aucun reseau, aucun recalcul de sous-score : quelques secondes la ou une
@@ -287,11 +437,39 @@ def executer(cfg, dossier_fenetres, chemin_sortie, variantes,
         Path(chemin_sortie).write_text("\n".join(lignes) + "\n", encoding="utf-8")
         return Path(chemin_sortie)
 
+    derniers_ecartes = [0]
+
     def mesurer(poids):
         for t in liste:
             t.segment, t.rang, t.note, t.echec = None, None, None, None
-        retenus = evaluer_ponderation(fenetres, groupes, poids, penalite, projected, champ)
+        sortie = evaluer_ponderation(fenetres, groupes, poids, penalite, projected,
+                                     champ, apparie=apparie)
+        retenus, derniers_ecartes[0] = sortie if apparie else (sortie, 0)
         return retenus, terrain.statistiques(retenus)
+
+    if contre:
+        ecarts = comparer_a(fenetres, groupes, dict(cfg.weights), penalite, projected,
+                            liste, champ, contre)
+        lignes += _table_comparaison(ecarts, champ, contre)
+        lignes += ["", "  " + "-" * (terrain.LARGEUR - 4),
+                   "  ATTENTION AUX ESSAIS REPETES. Chaque ponderation essayee est un",
+                   "  degre de liberte depense : en tester vingt et retenir la meilleure",
+                   "  produit un p attendu autour de 1/20 par le seul hasard."]
+        chemin = Path(chemin_sortie)
+        chemin.write_text("\n".join(lignes) + "\n", encoding="utf-8")
+        return chemin
+
+    if apparie:
+        lignes += ["", "  APPARIE : chaque temoin n'est plus compare a toute sa fenetre,",
+                   "  mais aux seuls troncons AUSSI plats et AUSSI accessibles que lui",
+                   f"  (ecart de rang <= {CALIPER:.2f} sur chacune des deux variables,",
+                   f"  au moins {MIN_PAIRS} comparables, sinon le temoin est ecarte).",
+                   "",
+                   "  Les temoins sont des sites d'orpaillage DE LOISIR, donc plats et",
+                   "  accessibles par construction : pente seule 0,828 et acces seul",
+                   "  0,744, contre 0,761 pour le modele entier. Retirer ces deux",
+                   "  explications du calcul laisse voir ce que le modele sait en propre.",
+                   "  Un rang qui retombe a 0,5 signifie qu'il ne savait rien d'autre.", ""]
 
     if champ in CONTROLES:
         ablation = False
@@ -309,6 +487,9 @@ def executer(cfg, dossier_fenetres, chemin_sortie, variantes,
             retenus, _ = mesurer(poids)
             lignes += ["", "=" * terrain.LARGEUR, nom.center(terrain.LARGEUR),
                        "=" * terrain.LARGEUR, ""]
+            if apparie and derniers_ecartes[0]:
+                lignes += [f"  {derniers_ecartes[0]} temoin(s) ecarte(s) faute de "
+                           f"{MIN_PAIRS} comparables dans leur fenetre.", ""]
             lignes += terrain._rendre(retenus, 0)
 
     lignes += ["", "  " + "-" * (terrain.LARGEUR - 4),

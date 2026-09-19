@@ -729,7 +729,7 @@ def cas_rejeu_de_ponderation():
              "une fenetre dont l'emprise ne correspond pas est refusee, non subie")
 
 
-def _banc_synthetique(rivieres, profil, extras=None):
+def _banc_synthetique(rivieres, profil, extras=None, pas=20):
     """Fenetres fabriquees de toutes pieces, pour eprouver le rejeu sans reseau.
 
     `profil(i, bornes, lon_temoin)` decide des sous-scores du i-eme troncon :
@@ -768,8 +768,8 @@ def _banc_synthetique(rivieres, profil, extras=None):
     for rang, groupe in enumerate(groupes, 1):
         bbox, nom, lat = terrain.emprise(groupe), groupe[0].cours_d_eau, groupe[0].lat
         segs = []
-        for i in range(20):
-            bornes = [bbox[0] + (bbox[2] - bbox[0]) * k / 20.0 for k in (i, i + 1)]
+        for i in range(pas):
+            bornes = [bbox[0] + (bbox[2] - bbox[0]) * k / float(pas) for k in (i, i + 1)]
             seg = _Seg(i, nom, LineString([tr.transform(b, lat) for b in bornes]),
                        profil(i, bornes, groupe[0].lon))
             if extras:
@@ -875,6 +875,71 @@ def cas_controle_accessibilite():
     verifier(0.3 < moyen < 0.7, f"sur un troncon quelconque, au hasard ({moyen:.3f})")
 
 
+def cas_modele_contre_variable_brute():
+    """Le modele apporte-t-il quelque chose par-dessus une variable brute ?
+
+    Les controles ont montre que la pente locale SEULE classe les temoins mieux
+    (0,828) que le modele entier (0,761), et que l'accessibilite seule fait
+    presque aussi bien (0,744). Reste a savoir, temoin par temoin, si les dix
+    autres criteres ajoutent ou retranchent.
+
+    L'appariement -- ne comparer un temoin qu'aux troncons aussi plats et aussi
+    accessibles que lui -- echoue justement la ou il faudrait : un temoin situe
+    a l'extreme des deux variables n'a aucun comparable et se trouve ecarte, or
+    c'est le cas de beaucoup de sites de loisir. La comparaison appariee du MEME
+    temoin sous deux classements ne perd personne.
+
+    Deux bancs dont la reponse est connue : un score qui n'est QUE de la pente
+    ne doit rien gagner, un score portant un signal independant doit gagner.
+    """
+    print("\nLe modele contre une variable brute")
+
+    from orpailleur import rejeu
+    from orpailleur.scoring.model import CRITERIA
+
+    rivieres = [("le Salat", 1.15, 42.98, "09"), ("l Arize", 1.36, 43.07, "09"),
+                ("le Galeizon", 3.95, 44.20, "30"), ("la Ceze", 4.20, 44.32, "30")]
+
+    def bancs(signal, pas=120):
+        def pente_de(i):
+            return 0.001 + 0.05 * (i / pas)
+
+        def profil(i, bornes, lon):
+            sur = bornes[0] <= lon <= bornes[1]
+            scores = {c: 0.30 for c in CRITERIA}
+            scores["low_gradient"] = max(0.0, 1.0 - 20 * (0.002 if sur else pente_de(i)))
+            if signal == "or":
+                scores["anomalie_geochimique"] = 1.0 if sur else 0.05
+            return scores
+
+        def extras(i, bornes, lon):
+            sur = bornes[0] <= lon <= bornes[1]
+            return {"pente_locale": 0.002 if sur else pente_de(i), "acces_m": 100 + i}
+
+        return _banc_synthetique(rivieres, profil, extras, pas=pas)
+
+    def opposer(signal):
+        cfg, csv, dossier, atelier, liste = bancs(signal)
+        for t in liste:
+            t.segment = t.rang = t.note = t.echec = None
+        texte = rejeu.executer(cfg, dossier, atelier / "c.txt", [],
+                               fichier_temoins=csv,
+                               contre="pente_locale").read_text(encoding="utf-8")
+        ecart = [l for l in texte.split("\n") if "Ecart median par cours" in l][0]
+        gagne = [l for l in texte.split("\n") if "l'emporte sur" in l][0]
+        return float(ecart.split()[5]), int(gagne.split()[4].split("/")[0])
+
+    ecart_plat, gagne_plat = opposer("pente")
+    verifier(abs(ecart_plat) < 0.005 and gagne_plat == 0,
+             f"un score qui n'est que de la pente ne gagne rien ({ecart_plat:+.3f}, "
+             f"{gagne_plat}/4 rivieres)")
+
+    ecart_or, gagne_or = opposer("or")
+    verifier(ecart_or > 0.01 and gagne_or == 4,
+             f"un score portant un signal independant gagne ({ecart_or:+.3f}, "
+             f"{gagne_or}/4 rivieres)")
+
+
 def cas_fenetres_de_validation():
     """Un groupe trop etale est scinde, jamais recadre.
 
@@ -926,6 +991,7 @@ def main() -> int:
                 cas_temoins_orpaillage, cas_rejeu_fidele,
                 cas_rejeu_de_ponderation, cas_ablation_attribue,
                 cas_controle_accessibilite,
+                cas_modele_contre_variable_brute,
                 cas_fenetres_de_validation):
         cas()
 

@@ -134,6 +134,14 @@ def build_parser() -> argparse.ArgumentParser:
                           "CONTROLES : ils ne dependent d'aucun poids et servent "
                           "a eprouver une explication concurrente")
     rej.add_argument("--temoins", default=None, help="fichier de temoins")
+    rej.add_argument("--contre", default=None, metavar="VARIABLE",
+                     choices=["acces", "pente_locale"],
+                     help="oppose le modele a une variable brute, temoin par temoin : "
+                          "les dix autres criteres apportent-ils quelque chose ?")
+    rej.add_argument("--apparie", action="store_true",
+                     help="compare chaque temoin aux seuls troncons aussi plats et "
+                          "aussi accessibles que lui, ce qui retire ces deux "
+                          "explications concurrentes du calcul")
     rej.add_argument("--ablation", action="store_true",
                      help="retire chaque critere a son tour et mesure ce qu'on y "
                           "perd : quel indice porte le signal ?")
@@ -229,7 +237,8 @@ def _reponderer(cfg: Config, args) -> int:
     print("Quelques secondes, contre pres de deux heures pour une passe complete.\n")
     chemin = rejeu.executer(cfg, args.dossier, args.sortie, variantes,
                             champ=args.champ, fichier_temoins=args.temoins,
-                            ablation=args.ablation)
+                            ablation=args.ablation, apparie=args.apparie,
+                            contre=args.contre)
     print(f"\n{chemin.read_text(encoding='utf-8')}")
     print(f"Rapport ecrit dans : {chemin.resolve()}")
     return 0
