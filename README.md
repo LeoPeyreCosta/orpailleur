@@ -218,6 +218,26 @@ npm start        # puis http://localhost:8080
 tout seul à la fin. L'emprise est limitée à 0,35° de côté (~27 km) : au-delà
 l'analyse dure des dizaines de minutes et sature le service altimétrique.
 
+### Le millésime des fonds photographiques
+
+Un bandeau sous la carte donne la période du fond affiché, et les deux périodes
+côte à côte quand le comparateur est actif — c'est l'information décisive quand
+on cherche un paléo-chenal : *de quand date ce que je regarde ?*
+
+Les fonds historiques ont une période nette (1950-1965, 1820-1866). La **photo
+aérienne actuelle n'en a pas** : c'est une mosaïque de campagnes
+départementales, et l'année change d'un département à l'autre à l'intérieur de
+la même couche. Le bandeau affiche donc « millésimes variés » et renvoie au
+[tableau officiel des dates de prise de vue](https://data.geopf.fr/annexes/ressources/fiches/photographies-aeriennes-RVB/geoportail_dates_des_prises_de_vues_aeriennes-RVB.pdf),
+qui donne le détail par département.
+
+Mieux serait d'afficher l'année tuile par tuile, ce qui suppose que l'IGN
+publie soit une dimension temporelle sur la couche, soit une couche de dates
+interrogeable. **Rien ne dit que ce soit le cas**, et ce projet a déjà payé
+pour avoir supposé un identifiant de couche — c'est pourquoi la carte de
+Cassini a été retirée. `./orp sonder` vérifie donc les deux mécanismes sur les
+capacités WMTS réelles, et le dit noir sur blanc dans la section B.
+
 ### Essayer une pondération sans tout recalculer
 
 ```bash

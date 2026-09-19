@@ -518,6 +518,46 @@ body.mode-selection .leaflet-grab { cursor: crosshair; }
 .gite-marqueur:hover svg { transform: scale(1.15); transition: transform 0.12s; }
 
 
+/* Millesime du ou des fonds affiches */
+#millesime {
+  position: absolute;
+  left: 50%;
+  /* Au-dessus de la legende : mesuree a 71 px de haut, posee a 22 px du bas. */
+  bottom: 104px;
+  max-width: calc(100% - 700px);
+  z-index: 900;
+  display: flex;
+  gap: 1px;
+  transform: translateX(-50%);
+  overflow: hidden;
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon);
+  background: var(--bord);
+}
+.millesime__fond {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 6px 12px;
+  background: var(--panneau);
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-decoration: none;
+  color: inherit;
+}
+a.millesime__fond:hover { background: #222a36; }
+.millesime__fond i {
+  font-style: normal;
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--texte-doux);
+}
+.millesime__fond b { color: var(--accent); font-size: 12.5px; }
+.millesime__lien { color: var(--texte-doux); font-size: 10px; }
+
+@media (max-width: 620px) { #millesime { display: none; } }
+
 /* Avertissement de fond de carte defaillant */
 #etat-fond {
   position: absolute;

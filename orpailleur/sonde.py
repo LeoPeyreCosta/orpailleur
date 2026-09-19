@@ -160,8 +160,9 @@ def _capacites_wmts(lignes, url):
         "GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2",
         "ORTHOIMAGERY.ORTHOPHOTOS",
         "ORTHOIMAGERY.ORTHOPHOTOS.1950-1965",
+        "GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN50.1950",
+        "GEOGRAPHICALGRIDSYSTEMS.ETATMAJOR10",
         "GEOGRAPHICALGRIDSYSTEMS.ETATMAJOR40",
-        "GEOGRAPHICALGRIDSYSTEMS.CASSINI",
     ]
     try:
         r = requests.get(url, params={"SERVICE": "WMTS", "REQUEST": "GetCapabilities"},
@@ -189,6 +190,11 @@ def _capacites_wmts(lignes, url):
         couches[nom] = {
             "styles": styles, "formats": formats, "matrices": matrices,
             "zooms": (niveaux[0], niveaux[-1]) if niveaux else None,
+            # Une <Dimension> TIME rendrait le millesime choisissable tuile par
+            # tuile ; c'est la seule facon propre d'afficher l'annee d'une
+            # orthophoto, et rien ne dit que l'IGN la publie.
+            "dimensions": re.findall(
+                r"<Dimension>.*?<(?:\w+:)?Identifier>([^<]+)</", bloc, re.S),
         }
 
     noms = sorted(couches)
@@ -205,7 +211,33 @@ def _capacites_wmts(lignes, url):
         lignes.append(f"            matrice : {', '.join(detail['matrices']) or '(aucune)'}")
         if detail["zooms"]:
             lignes.append(f"            zooms   : {detail['zooms'][0]} a {detail['zooms'][1]}")
-    anciens = [n for n in noms if re.search(r"1950|ETATMAJOR|CASSINI|HISTO|ANCIEN|SCAN50", n, re.I)]
+    # Le millesime des orthophotos. « Photo aerienne actuelle » est une
+    # mosaique de campagnes departementales : l'annee varie d'un endroit a
+    # l'autre de la meme couche. Deux mecanismes pourraient la donner, et l'on
+    # regarde si l'un des deux existe reellement plutot que de le supposer.
+    lignes.append("    -- millesime des orthophotos : mecanisme disponible ? --")
+    ortho = couches.get("ORTHOIMAGERY.ORTHOPHOTOS")
+    if ortho is None:
+        lignes.append("       [--] ORTHOIMAGERY.ORTHOPHOTOS absente : rien a dire")
+    elif ortho["dimensions"]:
+        lignes.append("       [OK] dimension(s) declaree(s) : "
+                      + ", ".join(ortho["dimensions"]))
+        lignes.append("            le millesime est donc choisissable, et affichable.")
+    else:
+        lignes.append("       [non] aucune <Dimension> : le millesime n'est pas")
+        lignes.append("             choisissable sur cette couche.")
+    dates = [n for n in noms
+             if re.search(r"DATE|MILLESIME|GRAPHE|PVA|PRISEDEVUE|EMPRISE", n, re.I)]
+    if dates:
+        lignes.append("       couche(s) au nom evoquant des dates, a examiner :")
+        for nom in dates[:15]:
+            lignes.append(f"            {nom}")
+    else:
+        lignes.append("       aucune couche dont le nom evoque une date de prise de vue.")
+        lignes.append("       -> la carte se rabat sur la periode declaree du fond et")
+        lignes.append("          renvoie au tableau PDF officiel, par departement.")
+
+    anciens = [n for n in noms if re.search(r"1950|ETATMAJOR|HISTO|ANCIEN|SCAN50", n, re.I)]
     if anciens:
         lignes.append("    -- couches historiques disponibles, avec leurs parametres --")
         for nom in anciens[:20]:

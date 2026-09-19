@@ -45,6 +45,7 @@ function appliquerFond(select, cible) {
   if (cible === 'fondPrincipal') ETAT[cible].bringToBack();
   if (ETAT.couche) ETAT.couche.bringToFront();
   surveillerFond(ETAT[cible], def);
+  majMillesime();
   return def;
 }
 
@@ -67,6 +68,39 @@ function surveillerFond(couche, def) {
       : `<b>${def.nom}</b> ne renvoie aucune tuile (${echec} refusées) : couverture partielle
          sur cette zone, ou paramètres de la couche à vérifier avec <code>./orp sonder</code>.`;
   }, 3500);
+}
+
+/* Millesime du ou des fonds affiches.
+ *
+ * Sur une photo aerienne, savoir DE QUAND elle date change tout : c'est la
+ * difference entre un banc de graviers d'aujourd'hui et un paleo-chenal.
+ * L'orthophoto « actuelle » n'a toutefois pas une annee unique -- c'est une
+ * mosaique de campagnes departementales -- et aucune couche interrogeable ne
+ * donne le millesime par tuile. On affiche donc la periode de chaque fond, et
+ * l'on renvoie au tableau officiel pour le detail par departement.
+ */
+function majMillesime() {
+  const zone = document.getElementById('millesime');
+  // Compact a dessein : deux pastilles cote a cote doivent tenir sur la carte
+  // sans deborder. Le nom du fond passe en infobulle, la periode seule reste
+  // lisible d'un coup d'oeil -- c'est elle qu'on cherche.
+  const chip = (def, cote) => {
+    if (!def) return '';
+    const corps = `${cote}<b>${def.periode || '—'}</b>`;
+    return def.dates
+      ? `<a class="millesime__fond" href="${def.dates}" target="_blank" rel="noopener"
+            title="${def.detail || def.nom}">${corps}<span class="millesime__lien">↗</span></a>`
+      : `<span class="millesime__fond" title="${def.nom}">${corps}</span>`;
+  };
+  const principal = FONDS.find((f) => f.id === document.getElementById('fond-principal').value);
+  const compare = document.getElementById('active-comparateur').checked
+    ? FONDS.find((f) => f.id === document.getElementById('fond-compare').value)
+    : null;
+
+  zone.hidden = !principal;
+  zone.innerHTML = compare
+    ? chip(principal, '<i>gauche</i>') + chip(compare, '<i>droite</i>')
+    : chip(principal, '');
 }
 
 function remplirSelecteursFonds() {
@@ -126,6 +160,7 @@ function activerComparateur(actif) {
     ETAT.fondCompare = null;
   }
   if (ETAT.couche) ETAT.couche.bringToFront();
+  majMillesime();
 }
 
 function brancherPoignee() {

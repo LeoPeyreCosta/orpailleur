@@ -17,18 +17,31 @@ const TUILE_VIDE =
 const ATTRIBUTION_IGN =
   '<a href="https://geoservices.ign.fr/">IGN — Géoplateforme</a>';
 
+// Table officielle des dates de prise de vue, par departement et par campagne.
+// L'orthophoto « actuelle » n'a pas UNE annee : c'est une mosaique de campagnes
+// departementales, et l'IGN ne publie pas -- a notre connaissance, et le
+// sondage des capacites WMTS le confirmera -- de couche interrogeable donnant
+// le millesime par tuile. Ce document est la source de verite.
+const DATES_PVA =
+  'https://data.geopf.fr/annexes/ressources/fiches/photographies-aeriennes-RVB/'
+  + 'geoportail_dates_des_prises_de_vues_aeriennes-RVB.pdf';
+
 const FONDS = [
   {
     id: 'plan',
     nom: 'Plan IGN',
     layer: 'GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2',
     style: 'normal', format: 'image/png', maxZoom: 19,
+    periode: 'carte, mise à jour continue',
   },
   {
     id: 'ortho',
     nom: 'Photo aérienne actuelle',
     layer: 'ORTHOIMAGERY.ORTHOPHOTOS',
     style: 'normal', format: 'image/jpeg', maxZoom: 20,
+    periode: 'millésimes variés',
+    detail: 'Mosaïque de campagnes départementales : l\u2019année varie d\u2019un\ndépartement à l\u2019autre. Ouvrir le tableau officiel des dates de prise de vue.',
+    dates: DATES_PVA,
     note: 'Repérage des bancs de graviers et du substratum affleurant.',
   },
   {
@@ -36,6 +49,7 @@ const FONDS = [
     nom: 'Photo aérienne 1950-1965',
     layer: 'ORTHOIMAGERY.ORTHOPHOTOS.1950-1965',
     style: 'normal', format: 'image/png', maxZoom: 18,
+    periode: '1950-1965',
     note: 'Avant enrésinement et recalibrage : anciens placers et chenaux visibles.',
   },
   {
@@ -43,6 +57,7 @@ const FONDS = [
     nom: 'Carte topographique de 1950',
     layer: 'GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN50.1950',
     style: 'normal', format: 'image/jpeg', maxZoom: 16,
+    periode: '1950',
     note: 'Avant recalibrage des cours d\'eau et enrésinement.',
   },
   {
@@ -50,6 +65,7 @@ const FONDS = [
     nom: "État-major au 1/10 000 (1820-1866)",
     layer: 'GEOGRAPHICALGRIDSYSTEMS.ETATMAJOR10',
     style: 'normal', format: 'image/jpeg', maxZoom: 16,
+    periode: '1820-1866',
     note: 'Bien plus fine que la 1/40 000 : lavoirs et travaux y sont lisibles.',
   },
   {
@@ -57,6 +73,7 @@ const FONDS = [
     nom: "État-major au 1/40 000 (1820-1866)",
     layer: 'GEOGRAPHICALGRIDSYSTEMS.ETATMAJOR40',
     style: 'normal', format: 'image/jpeg', maxZoom: 15,
+    periode: '1820-1866',
     note: 'Couverture nationale, mentionne parfois sablières et anciens travaux.',
   },
   // La carte de Cassini a ete retiree : diffusee par un partenaire et non par
@@ -67,6 +84,7 @@ const FONDS = [
   {
     id: 'osm',
     nom: 'OpenStreetMap',
+    periode: 'carte, mise à jour continue',
     url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
     maxZoom: 19,
     attribution: '&copy; contributeurs <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
