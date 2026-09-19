@@ -61,8 +61,12 @@
   </section>
 
   <section>
-    <h2>Jeu de données</h2>
-    <select id="jeu-donnees"></select>
+    <h2>Analyses enregistrées</h2>
+    <div class="ligne-jeu">
+      <select id="jeu-donnees" aria-label="Analyse à afficher"></select>
+      <button id="supprimer-jeu" class="bouton bouton--discret" hidden
+              title="Supprimer cette analyse du disque">Supprimer</button>
+    </div>
     <p class="note" id="resume-donnees">—</p>
     <label class="bascule">
       <input type="checkbox" id="afficher-gites" checked>

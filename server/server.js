@@ -173,6 +173,41 @@ app.delete('/api/analyses/:id', (req, res) => {
 
 /* -------------------------------------------------------------- donnees */
 
+/* Nom de jeu accepte : uniquement la forme que nous fabriquons, sans le
+ * moindre separateur de chemin. Ces noms viennent du client. */
+const NOM_JEU = /^[A-Za-z0-9][A-Za-z0-9._-]*\.geojson$/;
+
+function cheminDeJeu(nom) {
+  if (!NOM_JEU.test(nom) || nom.includes('..')) return null;
+  const chemin = path.resolve(DOSSIER_DONNEES, nom);
+  // Ceinture et bretelles : le chemin resolu doit rester dans le dossier.
+  return chemin.startsWith(path.resolve(DOSSIER_DONNEES) + path.sep) ? chemin : null;
+}
+
+/** Resume d'un jeu, lu dans ses metadonnees. */
+function resumeDeJeu(nom) {
+  const chemin = path.join(DOSSIER_DONNEES, nom);
+  const stat = fs.statSync(chemin);
+  const resume = { nom, mtime: stat.mtimeMs, octets: stat.size };
+  // Le nom de fichier ne dit rien de ce qu'il contient : « zone-2026-09-19T
+  // 14-05-33.geojson » est une date illisible et pas un lieu. Les
+  // metadonnees, elles, portent le compte de troncons, de cibles et
+  // l'emprise. Un fichier illisible ne doit pas faire echouer la liste
+  // entiere : on rend alors le seul nom.
+  try {
+    if (stat.size < 80 * 1024 * 1024) {
+      const meta = JSON.parse(fs.readFileSync(chemin, 'utf8')).metadata || {};
+      resume.troncons = meta.nb_troncons;
+      resume.cibles = meta.nb_cibles;
+      resume.emprise = meta.emprise;
+      resume.code = meta.code;
+    }
+  } catch (erreur) {
+    resume.illisible = true;
+  }
+  return resume;
+}
+
 app.get('/api/jeux', (req, res) => {
   fs.readdir(DOSSIER_DONNEES, (erreur, fichiers) => {
     if (erreur) {
@@ -182,11 +217,35 @@ app.get('/api/jeux', (req, res) => {
     }
     const jeux = fichiers
       .filter((nom) => nom.endsWith('.geojson') && !nom.endsWith('-gites.geojson'))
-      .map((nom) => ({ nom, mtime: fs.statSync(path.join(DOSSIER_DONNEES, nom)).mtimeMs }))
-      .sort((a, b) => b.mtime - a.mtime)
-      .map((entree) => entree.nom);
+      .map(resumeDeJeu)
+      .sort((a, b) => b.mtime - a.mtime);
     res.json(jeux);
   });
+});
+
+/* Suppression d'une analyse.
+ *
+ * Sans elle, chaque analyse lancee depuis la carte laisse un fichier de
+ * plusieurs megaoctets pour toujours, et la liste devient inutilisable au bout
+ * de quelques semaines. Le jeu de demonstration est protege : il est versionne
+ * et sert de repli quand le dossier est vide.
+ */
+app.delete('/api/jeux/:nom', (req, res) => {
+  const nom = req.params.nom;
+  if (nom.startsWith('demo')) {
+    return res.status(403).json({ erreur: 'le jeu de demonstration est protege' });
+  }
+  const chemin = cheminDeJeu(nom);
+  if (!chemin) return res.status(400).json({ erreur: 'nom de jeu invalide' });
+  if (!fs.existsSync(chemin)) return res.status(404).json({ erreur: 'jeu introuvable' });
+  try {
+    fs.unlinkSync(chemin);
+    const gites = chemin.replace(/\.geojson$/, '-gites.geojson');
+    if (fs.existsSync(gites)) fs.unlinkSync(gites);
+  } catch (erreur) {
+    return res.status(500).json({ erreur: erreur.message });
+  }
+  res.json({ supprime: nom });
 });
 
 app.get('/api/sante', (req, res) => res.json({

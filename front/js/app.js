@@ -913,20 +913,65 @@ async function chargerJeu(nom, cadrer = true) {
   await chargerGites(nom.replace(/\.geojson$/, '-gites.geojson'));
 }
 
+/* Un nom de fichier ne dit rien de ce qu'il contient : chaque analyse lancee
+ * depuis la carte produit « zone-2026-09-19T14-05-33.geojson », soit une date
+ * illisible et aucun lieu. On etiquette donc avec ce que portent les
+ * metadonnees -- quand, combien de troncons, combien de cibles. */
+function etiquetteDeJeu(jeu) {
+  if (jeu.nom.startsWith('demo')) return 'Jeu de démonstration';
+  const quand = new Date(jeu.mtime).toLocaleString('fr-FR',
+    { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .replace(', ', ' à ').replace(':', 'h');
+  if (jeu.illisible) return `${quand} · fichier illisible`;
+  const bouts = [quand];
+  if (jeu.troncons != null) bouts.push(`${jeu.troncons} tronçons`);
+  if (jeu.cibles != null) bouts.push(`${jeu.cibles} cibles`);
+  return bouts.join(' · ');
+}
+
 async function rafraichirListeJeux(selection) {
   const select = document.getElementById('jeu-donnees');
-  let fichiers = [];
+  let jeux = [];
   try {
     const reponse = await fetch('api/jeux');
-    if (reponse.ok) fichiers = await reponse.json();
+    if (reponse.ok) jeux = await reponse.json();
   } catch (erreur) {
     console.warn('Index des jeux indisponible, repli sur le fichier de démonstration.', erreur);
   }
-  if (!fichiers.length) fichiers = ['demo.geojson'];
+  // Repli : la page ouverte sans le serveur Node ne connait que la demo.
+  jeux = jeux.map((j) => (typeof j === 'string' ? { nom: j, mtime: Date.now() } : j));
+  if (!jeux.length) jeux = [{ nom: 'demo.geojson', mtime: Date.now() }];
 
-  select.innerHTML = fichiers.map((f) => `<option value="${f}">${f}</option>`).join('');
-  if (selection && fichiers.includes(selection)) select.value = selection;
-  return select.value || fichiers[0];
+  select.innerHTML = jeux.map((j) =>
+    `<option value="${j.nom}" title="${j.nom}">${etiquetteDeJeu(j)}</option>`).join('');
+  if (selection && jeux.some((j) => j.nom === selection)) select.value = selection;
+  majBoutonSuppression();
+  return select.value || jeux[0].nom;
+}
+
+function majBoutonSuppression() {
+  const select = document.getElementById('jeu-donnees');
+  // La demonstration est versionnee et sert de repli : elle n'est pas a jeter.
+  document.getElementById('supprimer-jeu').hidden =
+    !select.value || select.value.startsWith('demo');
+}
+
+async function supprimerJeu() {
+  const select = document.getElementById('jeu-donnees');
+  const nom = select.value;
+  const etiquette = select.selectedOptions[0] ? select.selectedOptions[0].textContent : nom;
+  if (!window.confirm(`Supprimer definitivement l'analyse « ${etiquette.trim()} » ?\n\n`
+      + `Fichier : ${nom}\nCette action est irreversible ; il faudra relancer`
+      + ` l'analyse pour la retrouver.`)) return;
+  try {
+    const reponse = await fetch(`api/jeux/${encodeURIComponent(nom)}`, { method: 'DELETE' });
+    if (!reponse.ok) throw new Error((await reponse.json()).erreur || `HTTP ${reponse.status}`);
+  } catch (erreur) {
+    signalerErreur(erreur);
+    return;
+  }
+  const suivant = await rafraichirListeJeux();
+  await chargerJeu(suivant).catch(signalerErreur);
 }
 
 function signalerErreur(erreur) {
@@ -1006,7 +1051,11 @@ async function demarrer() {
   });
 
   const select = document.getElementById('jeu-donnees');
-  select.addEventListener('change', () => chargerJeu(select.value).catch(signalerErreur));
+  select.addEventListener('change', () => {
+    majBoutonSuppression();
+    chargerJeu(select.value).catch(signalerErreur);
+  });
+  document.getElementById('supprimer-jeu').addEventListener('click', supprimerJeu);
 
   const premier = await rafraichirListeJeux();
   await chargerJeu(premier, false).catch(signalerErreur);

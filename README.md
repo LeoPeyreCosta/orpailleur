@@ -218,6 +218,21 @@ npm start        # puis http://localhost:8080
 tout seul à la fin. L'emprise est limitée à 0,35° de côté (~27 km) : au-delà
 l'analyse dure des dizaines de minutes et sature le service altimétrique.
 
+### Les analyses enregistrées
+
+Chaque analyse lancée depuis la carte écrit un fichier dans `front/data/`, et
+le menu **Analyses enregistrées** permet d'y revenir sans rien recalculer — ce
+qui compte, puisqu'une analyse coûte plusieurs minutes d'appels réseau.
+
+Elles ne sont plus étiquetées par leur nom de fichier : `zone-2026-09-19T14-05-33.geojson`
+est une date illisible et ne dit pas où. Le menu affiche la date, le nombre de
+tronçons et le nombre de cibles, lus dans les métadonnées du fichier.
+
+Et elles se suppriment depuis l'interface. Sans cela chaque analyse laissait
+plusieurs mégaoctets pour toujours, et la liste devenait inutilisable au bout
+de quelques semaines. Le jeu de démonstration est protégé : il est versionné et
+sert de repli quand le dossier est vide.
+
 ### Le millésime des fonds photographiques
 
 Un bandeau sous la carte donne la période du fond affiché, et les deux périodes

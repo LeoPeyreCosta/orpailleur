@@ -26,6 +26,11 @@ body {
 
 #carte { position: absolute; inset: 0; background: var(--fond); }
 
+/* Une analyse et son bouton de suppression sur la meme ligne. */
+.ligne-jeu { display: flex; gap: 8px; align-items: stretch; }
+.ligne-jeu select { flex: 1; min-width: 0; }
+.ligne-jeu .bouton { width: auto; flex: none; white-space: nowrap; }
+
 /* -------------------------------------------------- recherche de lieu -- */
 
 .recherche { position: relative; }
