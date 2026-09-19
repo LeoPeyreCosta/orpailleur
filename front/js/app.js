@@ -90,14 +90,27 @@ function majPoignee() {
 
   // Le fond de comparaison n'est visible qu'a droite de la poignee.
   //
-  // `clipPath` s'exprime dans le repere du CONTENEUR de la couche, lequel vit
-  // dans le « map pane » que Leaflet translate a chaque panoramique. Y ecrire
-  // la coordonnee ecran faisait deriver la coupure d'exactement le decalage du
-  // pane : apres un panoramique de 300 px vers la droite, la poignee restait a
-  // 640 px et la coupure tombait a 340. La conversion par Leaflet est la seule
-  // qui tienne, puisque l'origine du conteneur coincide avec celle du pane.
-  const coupure = carte.containerPointToLayerPoint([x, 0]);
-  ETAT.fondCompare.getContainer().style.clipPath = `inset(0 0 0 ${coupure.x}px)`;
+  // Deux pieges ici, et le second est le plus vicieux.
+  //
+  // 1. Le decoupage s'exprime dans le repere du CONTENEUR de la couche, lequel
+  //    vit dans le « map pane » que Leaflet translate a chaque panoramique. Y
+  //    ecrire la coordonnee ecran faisait deriver la coupure d'exactement le
+  //    decalage du pane. D'ou containerPointToLayerPoint.
+  //
+  // 2. `inset()` calcule ses retraits DEPUIS LES BORDS de la boite de
+  //    reference. Or un conteneur de couche Leaflet est en position absolue
+  //    sans largeur ni hauteur -- ses tuiles, absolues elles aussi, ne le
+  //    dimensionnent pas : la boite mesure 0 x 0. Un inset sur une boite nulle
+  //    ne laisse rien, et la couche de comparaison etait integralement
+  //    masquee, ses vingt-quatre tuiles chargees pour rien. `polygon()`, lui,
+  //    pose des sommets en coordonnees absolues dans ce repere, et se moque de
+  //    la taille de la boite.
+  const hg = carte.containerPointToLayerPoint([0, 0]);
+  const bd = carte.containerPointToLayerPoint(carte.getSize());
+  const cx = carte.containerPointToLayerPoint([x, 0]).x;
+  ETAT.fondCompare.getContainer().style.clipPath =
+    `polygon(${cx}px ${hg.y}px, ${bd.x}px ${hg.y}px, `
+    + `${bd.x}px ${bd.y}px, ${cx}px ${bd.y}px)`;
 }
 
 function activerComparateur(actif) {
