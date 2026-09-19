@@ -70,20 +70,22 @@
   </section>
 
   <section>
-    <h2>Pondération des critères</h2>
-    <p class="note">Le score est recalculé instantanément : les sous-scores de chaque
-      tronçon sont déjà dans le fichier.</p>
-    <div id="curseurs"></div>
-    <button id="reinit-poids" class="lien">Rétablir la pondération du modèle</button>
-  </section>
-
-  <section>
     <h2>Filtre</h2>
     <label class="curseur">
       <span>Score minimum <b id="valeur-seuil">0.00</b></span>
       <input type="range" id="seuil" min="0" max="1" step="0.01" value="0">
     </label>
     <p class="note" id="compte-affiche">—</p>
+  </section>
+
+  <section>
+    <details id="bloc-poids" open>
+      <summary><h2>Pondération des critères</h2></summary>
+      <p class="note">Le score est recalculé instantanément : les sous-scores de chaque
+        tronçon sont déjà dans le fichier.</p>
+      <div id="curseurs"></div>
+      <button id="reinit-poids" class="lien">Rétablir la pondération du modèle</button>
+    </details>
   </section>
 </aside>
 

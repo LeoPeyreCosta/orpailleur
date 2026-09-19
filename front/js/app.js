@@ -28,7 +28,8 @@ const ETAT = {
 
 const carte = L.map('carte', { zoomControl: true, preferCanvas: true })
   .setView([45.85, 1.25], 9);
-L.control.scale({ imperial: false }).addTo(carte);
+// En bas a GAUCHE, l'echelle passait sous le panneau et restait illisible.
+L.control.scale({ imperial: false, position: 'bottomright' }).addTo(carte);
 
 function appliquerFond(select, cible) {
   const def = FONDS.find((f) => f.id === select.value) || FONDS[0];
@@ -79,9 +80,18 @@ function majPoignee() {
   if (poignee.hidden || !ETAT.fondCompare) return;
   const largeur = carte.getSize().x;
   const x = Math.round(largeur * ETAT.positionPoignee);
-  poignee.style.left = `${x}px`;
+  poignee.style.left = `${carte.getContainer().getBoundingClientRect().left + x}px`;
+
   // Le fond de comparaison n'est visible qu'a droite de la poignee.
-  ETAT.fondCompare.getContainer().style.clipPath = `inset(0 0 0 ${x}px)`;
+  //
+  // `clipPath` s'exprime dans le repere du CONTENEUR de la couche, lequel vit
+  // dans le « map pane » que Leaflet translate a chaque panoramique. Y ecrire
+  // la coordonnee ecran faisait deriver la coupure d'exactement le decalage du
+  // pane : apres un panoramique de 300 px vers la droite, la poignee restait a
+  // 640 px et la coupure tombait a 340. La conversion par Leaflet est la seule
+  // qui tienne, puisque l'origine du conteneur coincide avec celle du pane.
+  const coupure = carte.containerPointToLayerPoint([x, 0]);
+  ETAT.fondCompare.getContainer().style.clipPath = `inset(0 0 0 ${coupure.x}px)`;
 }
 
 function activerComparateur(actif) {
@@ -105,20 +115,23 @@ function brancherPoignee() {
 
   const deplacer = (event) => {
     if (!actif) return;
-    const x = (event.touches ? event.touches[0].clientX : event.clientX);
-    ETAT.positionPoignee = Math.min(0.98, Math.max(0.02, x / carte.getSize().x));
+    if (event.cancelable) event.preventDefault();   // sinon la page defile au doigt
+    const brut = event.touches ? event.touches[0].clientX : event.clientX;
+    const gauche = carte.getContainer().getBoundingClientRect().left;
+    const part = (brut - gauche) / carte.getSize().x;
+    ETAT.positionPoignee = Math.min(0.98, Math.max(0.02, part));
     majPoignee();
   };
 
   poignee.addEventListener('mousedown', () => { actif = true; carte.dragging.disable(); });
   poignee.addEventListener('touchstart', () => { actif = true; carte.dragging.disable(); }, { passive: true });
   document.addEventListener('mousemove', deplacer);
-  document.addEventListener('touchmove', deplacer, { passive: true });
+  document.addEventListener('touchmove', deplacer, { passive: false });
   const relacher = () => { actif = false; carte.dragging.enable(); };
   document.addEventListener('mouseup', relacher);
   document.addEventListener('touchend', relacher);
 
-  carte.on('move zoomend resize', majPoignee);
+  carte.on('move zoom zoomend viewreset resize', majPoignee);
 }
 
 /* ------------------------------------------------------------- symbologie -- */
@@ -306,28 +319,53 @@ function rafraichirListe() {
     .sort((a, b) => b.properties._score - a.properties._score)
     .slice(0, 40);
 
+  let precedent = null;
   liste.innerHTML = meilleurs.map((f, i) => {
     const p = f.properties;
-    return `<li data-id="${p.id}">
+    // Le nom seul ne distingue rien quand une riviere fournit vingt troncons :
+    // on ne le repete pas, et l'altitude situe l'amont de l'aval.
+    const memeRiviere = p.nom === precedent;
+    precedent = p.nom;
+    const reperes = [p.intrados];
+    if (p.altitude_m != null) reperes.push(`${Math.round(p.altitude_m)} m d'alt.`);
+    if (p.acces_m != null) reperes.push(`accès ${p.acces_m} m`);
+    return `<li data-id="${p.id}"${memeRiviere ? ' class="suite"' : ''}>
         <span class="rang">${i + 1}</span>
         <span class="pastille" style="background:${couleurScore(p._score)}"></span>
         <span class="corps">
-          <b>${p.nom}</b>
-          <em>${p._score.toFixed(3).replace('.', ',')} · ${p.intrados}${
-            p.acces_m != null ? ` · accès ${p.acces_m} m` : ''}</em>
+          <b>${memeRiviere ? '↳' : p.nom}</b>
+          <em>${p._score.toFixed(3).replace('.', ',')} · ${reperes.join(' · ')}</em>
         </span>
       </li>`;
   }).join('') || '<li class="vide">Aucun tronçon au-dessus du seuil.</li>';
 
+  const troncon = (id) => {
+    let trouve = null;
+    ETAT.couche.eachLayer((c) => { if (c.feature.properties.id === id) trouve = c; });
+    return trouve;
+  };
+
   liste.querySelectorAll('li[data-id]').forEach((element) => {
+    const id = Number(element.dataset.id);
     element.addEventListener('click', () => {
-      const id = Number(element.dataset.id);
-      ETAT.couche.eachLayer((couche) => {
-        if (couche.feature.properties.id === id) {
-          carte.fitBounds(couche.getBounds(), { maxZoom: 16, padding: [80, 80] });
-          couche.openPopup();
-        }
-      });
+      const couche = troncon(id);
+      if (!couche) return;
+      carte.fitBounds(couche.getBounds(), { maxZoom: 16, padding: [80, 80] });
+      couche.openPopup();
+    });
+    // Survoler la ligne designe le troncon sur la carte. Sans cela, rien ne
+    // dit lequel des vingt troncons homonymes on regarde.
+    element.addEventListener('mouseenter', () => {
+      const couche = troncon(id);
+      if (couche) couche.setStyle({ color: '#ffffff', weight: 6, opacity: 1 });
+    });
+    element.addEventListener('mouseleave', () => {
+      const couche = troncon(id);
+      if (!couche) return;
+      const p = couche.feature.properties;
+      couche.setStyle(p._score >= ETAT.seuil
+        ? styleTroncon(p._score, p.largeur_estimee_m)
+        : { opacity: 0, weight: 0 });
     });
   });
 }
@@ -574,6 +612,10 @@ function oublierEmprise() {
   ETAT.emprise = null;
   if (ETAT.apercuEmprise) { carte.removeLayer(ETAT.apercuEmprise); ETAT.apercuEmprise = null; }
   document.getElementById('zone-choisie').hidden = true;
+  // Quitter aussi le mode selection : sans cela, renoncer laissait le corps de
+  // page en « mode-selection », donc le curseur en croix et la carte
+  // non deplacable, sans plus aucun bouton pour en sortir.
+  activerSelection(false);
 }
 
 /* ------------------------------------------------------- suivi du travail -- */
@@ -740,6 +782,15 @@ async function demarrer() {
     ETAT.poids = { ...ETAT.poidsModele };
     construireCurseurs();
     recalculer();
+  });
+
+  // Echap : sortir du mode selection sans avoir a viser le bouton « Annuler ».
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (document.body.classList.contains('mode-selection')
+        || !document.getElementById('zone-choisie').hidden) {
+      document.getElementById('annuler-zone').click();
+    }
   });
 
   document.getElementById('bascule-panneaux').addEventListener('click', () => {

@@ -335,9 +335,34 @@ input[type=range]::-moz-range-thumb {
 }
 .leaflet-control-attribution a { color: var(--texte-doux) !important; }
 
+/* Une section repliable garde le titre cliquable sans rien deplacer. */
+#bloc-poids > summary { cursor: pointer; list-style: none; }
+#bloc-poids > summary::-webkit-details-marker { display: none; }
+#bloc-poids > summary h2 { display: inline; }
+#bloc-poids > summary::after {
+  content: " ▾"; color: var(--texte-doux); font-size: 11px;
+}
+#bloc-poids:not([open]) > summary::after { content: " ▸"; }
+
+/* Une ligne qui prolonge la precedente sur la meme riviere. */
+#liste-cibles li.suite .corps b { color: var(--texte-doux); font-weight: 400; }
+
 @media (max-width: 1100px) {
-  .panneau { width: 280px; }
-  .panneau--droite { display: none; }
+  .panneau--gauche { width: 280px; bottom: auto; max-height: 56vh; }
+  /* Le classement des cibles devient un tiroir en bas plutot que de
+     disparaitre : c'est la sortie principale de l'outil. */
+  .panneau--droite {
+    top: auto; left: 12px; right: 12px; bottom: 12px;
+    width: auto; max-height: 32vh; padding: 12px 14px;
+  }
+  .panneaux-masques .panneau--droite { transform: translateY(120%); }
+  .legende { display: none; }
+}
+
+@media (max-width: 620px) {
+  .panneau--gauche { left: 8px; right: 8px; width: auto; max-height: 50vh; }
+  .panneau--droite { left: 8px; right: 8px; max-height: 30vh; }
+  .panneaux-masques .panneau--gauche { transform: translateX(-120%); }
 }
 
 /* ------------------------------------------------- analyse depuis la carte */

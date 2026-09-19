@@ -59,17 +59,11 @@ const FONDS = [
     style: 'normal', format: 'image/jpeg', maxZoom: 15,
     note: 'Couverture nationale, mentionne parfois sablières et anciens travaux.',
   },
-  {
-    // Le nom sans prefixe, longtemps utilise ici, n'existe pas : la couche
-    // etait servie vide, sans aucune erreur. Identifiant reel releve par la
-    // commande "sonder" sur les capacites WMTS.
-    id: 'cassini',
-    nom: 'Carte de Cassini (XVIIIe)',
-    layer: 'BNF-IGNF_GEOGRAPHICALGRIDSYSTEMS.CASSINI',
-    // Style, matrice et plage de zoom restent a confirmer par « sonder » :
-    // une couche diffusee par un partenaire n'emploie pas forcement 'normal'.
-    style: 'normal', format: 'image/jpeg', matrice: 'PM', minZoom: 6, maxZoom: 14,
-  },
+  // La carte de Cassini a ete retiree : diffusee par un partenaire et non par
+  // l'IGN, ses parametres (identifiant, style, matrice) n'ont jamais pu etre
+  // confirmes par « sonder », et la couche se chargeait blanche. Un fond qui
+  // ne rend rien vaut moins qu'un fond absent -- il fait croire a une zone
+  // sans donnee. A reintroduire si un jour la couche repond vraiment.
   {
     id: 'osm',
     nom: 'OpenStreetMap',
