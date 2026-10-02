@@ -5,38 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f7f5f0">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Orpailleur">
+<link rel="icon" href="data:,">
 <title>Orpailleur — terrain</title>
 <!--
-  Carnet de terrain.
+  Outil de prospection par deduction, pour le terrain.
 
-  Ce n'est pas la carte : la carte sert a choisir ou aller, celle-ci sert a
-  savoir ce qu'on a sous les pieds et, surtout, a NOTER ce qu'on y a trouve.
+  Ce n'est pas la carte : la carte sert a choisir ou aller, la veille. Celle-ci
+  sert, debout dans la riviere, a lire ce que le terrain dit de l'endroit ou
+  l'on est, a en DEDUIRE ou poser la batee, a tester selon un protocole fixe,
+  et a NOTER ce qu'on y a trouve.
 
-  Trois contraintes ont dicte la forme.
+  Pourquoi des deductions et non un score. Trois hypotheses pre-inscrites
+  (docs/hypotheses.md) ont etabli qu'a l'interieur d'une riviere aurifere le
+  score a onze criteres est statistiquement indiscernable de la seule pente
+  locale : il gagne sur 13 cours d'eau, la pente sur 18, aucun des deux
+  significativement. Ce qui est etabli joue ENTRE regions (l'Eure crayeuse
+  plafonne a 0,20). Afficher « 0,71 » ici donnerait une precision que le modele
+  n'a pas. Ce qui sert, c'est le raisonnement que chaque critere encode, dit en
+  clair et verifiable a l'oeil : ou la riviere perd son energie, donc ou les
+  lourds s'arretent, donc ou creuser. Le score n'apparait que dans un repli, et
+  surtout comme RANG parmi les troncons charges.
 
-  1. Pas de reseau. Il n'y en a pas dans les gorges du Salat ni dans les
-     Cevennes, et c'est precisement la qu'on s'en sert. Donc aucun appel a
-     un serveur, aucune tuile de fond de carte, aucune bibliotheque distante :
-     tout tient dans ce fichier, la zone analysee est mise en cache, et le
-     mini-plan est dessine en SVG a partir des seules donnees deja chargees.
+  Contraintes de forme : pas de reseau (aucune tuile, aucune bibliotheque, tout
+  tient dans ce fichier, la zone vit dans IndexedDB), le soleil (fort contraste,
+  gros caracteres, grandes cibles), et une main (le collecteur est une barre
+  fixe en bas, toujours a un geste).
 
-  2. Le soleil. Fort contraste, gros caracteres, grandes cibles tactiles. Un
-     ecran de telephone a midi sur un banc de graviers ne pardonne rien.
-
-  3. Collecteur avant oracle. Le score classe un troncon parmi ceux de sa
-     fenetre, et a cette echelle le modele s'est revele INDISCERNABLE de la
-     seule pente locale sur 31 cours d'eau -- il gagne sur 13, la pente sur
-     18, aucun des deux significativement. Ce qui est etabli, c'est qu'il
-     ecarte les regions steriles : l'Eure crayeuse plafonne a 0,20. Afficher
-     un score ici sans le dire donnerait une precision qu'il n'a pas, et pire :
-     prospecter la ou le modele indique contaminerait l'echantillon qui doit
-     justement le juger. D'ou l'ordre des choses a l'ecran -- on note d'abord,
-     on consulte ensuite -- et l'avertissement permanent sur le score.
-
-  Les releves, eux, valent immediatement : ce sont des positions precises avec
-  un resultat, positif OU NEGATIF, sur une riviere connue. C'est exactement la
-  donnee qui manque au projet, et que personne ne publie -- les guides ne
-  recensent que les bons coins.
+  La zone chargee vient de « ./orp emporter » (format orpailleur-terrain/2) ou,
+  a defaut, d'un export complet de « ./orp analyser ». Elle ne transite jamais
+  par le site qui heberge cette page : il est public, les coins de prospection
+  ne le sont pas.
 -->
 <style>
   :root {
@@ -50,12 +50,17 @@
     --paillettes: #b8860b;
     --bon: #166534;
     --alerte: #a8321f;
+    --rouge-fond: #fbeae7;
+    --rouge-bord: #e7b3aa;
+    --barre-h: 96px;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { scroll-behavior: smooth; }
   body {
     margin: 0; background: var(--fond); color: var(--texte);
     font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    padding: 0 0 env(safe-area-inset-bottom);
+    padding: 0 0 calc(var(--barre-h) + env(safe-area-inset-bottom));
+    overflow-x: hidden;
   }
   .enveloppe { max-width: 640px; margin: 0 auto; padding: 16px; }
 
@@ -67,6 +72,8 @@
     margin-bottom: 16px;
   }
   .etat-zone { font-size: 13px; color: var(--doux); text-align: right; }
+  .etat-zone b { color: var(--texte); font-weight: 600; }
+  .hors-ligne { color: var(--alerte); font-weight: 600; }
 
   .bloc {
     background: var(--carte); border: 1px solid var(--bord); border-radius: 10px;
@@ -76,78 +83,21 @@
     font-size: 12px; text-transform: uppercase; letter-spacing: .09em;
     color: var(--doux); margin: 0 0 12px; font-weight: 600;
   }
+  .compte { float: right; font-size: 13px; color: var(--doux); font-weight: 400; text-transform: none; letter-spacing: 0; }
 
   button, .bouton {
     font: inherit; font-weight: 600; border-radius: 9px; border: 1px solid var(--bord);
     background: #fff; color: var(--texte); padding: 14px 16px; min-height: 52px;
     cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
-    gap: 8px; width: 100%;
+    gap: 8px; width: 100%; text-align: center;
   }
   button:active { transform: translateY(1px); }
   button[disabled] { opacity: .45; cursor: default; }
   .principal { background: var(--texte); color: #fff; border-color: var(--texte); }
-
-  /* Position ------------------------------------------------------------ */
-  .position { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  .coord { font-variant-numeric: tabular-nums; font-size: 15px; }
-  .precision { font-size: 14px; color: var(--doux); }
-  .precision.mauvaise { color: var(--alerte); font-weight: 600; }
-  .avertissement {
-    background: #fdf3e7; border: 1px solid #e8c9a0; border-radius: 8px;
-    padding: 12px 14px; font-size: 14.5px; margin-top: 12px;
-  }
-  .avertissement code {
-    font-size: 13px; background: #f2e6d4; padding: 1px 5px; border-radius: 4px;
-  }
-
-  /* Verdict -------------------------------------------------------------- */
-  .entete-troncon { display: flex; align-items: flex-start; gap: 14px; }
-  .note {
-    font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
-    padding: 10px 14px; border-radius: 10px; color: #fff; min-width: 108px; text-align: center;
-  }
-  .note small { display: block; font-size: 11px; font-weight: 600; opacity: .85;
-                text-transform: uppercase; letter-spacing: .07em; margin-top: 4px; }
-  .identite { flex: 1; min-width: 0; }
-  .identite strong { font-size: 19px; display: block; }
-  .identite .loin { font-size: 14px; color: var(--doux); }
-
-  .facteurs { display: flex; gap: 10px; margin-top: 14px; }
-  .facteur { flex: 1; background: #f4f1ea; border-radius: 8px; padding: 10px 12px; }
-  .facteur b { display: block; font-size: 21px; font-variant-numeric: tabular-nums; }
-  .facteur span { font-size: 12px; color: var(--doux); }
-
-  .faits { margin: 14px 0 0; padding: 0; list-style: none; font-size: 15px; }
-  .faits li { padding: 7px 0; border-top: 1px solid var(--bord); display: flex;
-              justify-content: space-between; gap: 12px; }
-  .faits li b { font-weight: 600; text-align: right; }
-
-  .criteres { margin-top: 14px; }
-  .critere { margin-bottom: 9px; font-size: 14.5px; }
-  .critere .libelle { display: flex; justify-content: space-between; gap: 10px; }
-  .jauge { height: 5px; background: #e7e2d6; border-radius: 3px; margin-top: 4px; overflow: hidden; }
-  .jauge i { display: block; height: 100%; background: var(--accent); }
-
-  .reserve {
-    margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--bord);
-    font-size: 13.5px; color: var(--doux);
-  }
-  .danger { color: var(--alerte); font-weight: 600; }
-
-  /* Mini-plan ------------------------------------------------------------ */
-  svg.plan { display: block; width: 100%; height: auto; border-radius: 8px; background: #f2efe7; }
-  .legende-plan { font-size: 12.5px; color: var(--doux); margin-top: 8px; text-align: center; }
-
-  /* Collecte ------------------------------------------------------------- */
-  .resultats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
-  .resultats button { flex-direction: column; gap: 3px; padding: 13px 6px; font-size: 14.5px; }
-  .resultats button b { font-size: 22px; line-height: 1; }
-  .resultats button[data-r="rien"] { border-color: var(--rien); color: var(--rien); }
-  .resultats button[data-r="paillettes"] { border-color: var(--paillettes); color: #7a5a06; }
-  .resultats button[data-r="bon"] { border-color: var(--bon); color: var(--bon); }
-  .resultats button.choisi[data-r="rien"] { background: var(--rien); color: #fff; }
-  .resultats button.choisi[data-r="paillettes"] { background: var(--paillettes); color: #fff; }
-  .resultats button.choisi[data-r="bon"] { background: var(--bon); color: #fff; }
+  .discret { background: transparent; border-color: var(--bord); color: var(--doux); font-weight: 500; min-height: 44px; padding: 10px 14px; }
+  .actions { display: flex; gap: 9px; margin-top: 14px; }
+  .actions button { flex: 1; }
+  .vide { color: var(--doux); font-size: 14.5px; margin: 0; }
 
   .champ { margin-top: 13px; }
   .champ label { display: block; font-size: 13px; color: var(--doux); margin-bottom: 5px; font-weight: 600; }
@@ -157,7 +107,143 @@
   }
   .champ textarea { min-height: 64px; resize: vertical; }
 
-  /* Releves -------------------------------------------------------------- */
+  .message { font-size: 14px; margin-top: 11px; padding: 10px 12px; border-radius: 7px; display: none; }
+  .message.visible { display: block; }
+  .message.ok { background: #e8f3ea; color: #14532d; }
+  .message.ko { background: var(--rouge-fond); color: #8a2718; }
+
+  .avertissement {
+    background: #fdf3e7; border: 1px solid #e8c9a0; border-radius: 8px;
+    padding: 12px 14px; font-size: 14.5px; margin-top: 12px;
+  }
+  .avertissement code, .reserve code {
+    font-size: 13px; background: #f2e6d4; padding: 1px 5px; border-radius: 4px;
+  }
+
+  /* 1. Ou je suis ---------------------------------------------------------- */
+  .position { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 15px; }
+  .coord { font-variant-numeric: tabular-nums; }
+  .precision { color: var(--doux); }
+  .precision.mauvaise { color: var(--alerte); font-weight: 600; }
+  .identite { margin-top: 12px; }
+  .identite strong { font-size: 21px; display: block; line-height: 1.2; }
+  .identite .loin { font-size: 14px; color: var(--doux); }
+  .rang {
+    margin: 12px 0 0; padding: 11px 13px; background: #f4f1ea; border-radius: 8px;
+    font-size: 15.5px; line-height: 1.4;
+  }
+  .rang b { font-size: 19px; }
+  .rang small { display: block; color: var(--doux); font-size: 12.5px; margin-top: 3px; }
+  .faits { margin: 12px 0 0; padding: 0; list-style: none; font-size: 15px; }
+  .faits li { padding: 7px 0; border-top: 1px solid var(--bord); display: flex;
+              justify-content: space-between; gap: 12px; }
+  .faits li b { font-weight: 600; text-align: right; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--doux); font-size: 14px; font-weight: 600; padding: 6px 0; }
+  .facteurs { display: flex; gap: 10px; margin-top: 10px; }
+  .facteur { flex: 1; background: #f4f1ea; border-radius: 8px; padding: 10px 12px; }
+  .facteur b { display: block; font-size: 21px; font-variant-numeric: tabular-nums; }
+  .facteur span { font-size: 12px; color: var(--doux); }
+  .reserve { margin-top: 10px; font-size: 13.5px; color: var(--doux); }
+  .bandeau {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: #eef3fb; border: 1px solid #c9d7ee; border-radius: 8px;
+    padding: 9px 12px; font-size: 14px; margin-bottom: 12px; flex-wrap: wrap;
+  }
+  .bandeau .liens { display: flex; gap: 8px; }
+  .bandeau button { width: auto; min-height: 40px; padding: 8px 12px; font-size: 14px; }
+  .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 12px; }
+  .choix { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--bord); }
+
+  /* 2. Ce que le terrain dit ---------------------------------------------- */
+  .deduction { border-top: 1px solid var(--bord); padding: 13px 0; }
+  .deduction:first-child { border-top: 0; padding-top: 0; }
+  .deduction .constat { font-weight: 600; font-size: 16.5px; line-height: 1.35; }
+  .deduction .consequence { margin-top: 5px; font-size: 15px; color: #2b3240; }
+  .deduction .geste { margin-top: 7px; font-size: 15.5px; padding: 9px 12px; background: #f4f1ea; border-radius: 8px; }
+  .deduction .geste b { color: var(--accent); }
+  .etiquette {
+    display: inline-block; margin-top: 7px; font-size: 11.5px; text-transform: uppercase;
+    letter-spacing: .06em; color: var(--doux); border: 1px solid var(--bord);
+    border-radius: 5px; padding: 2px 7px; font-weight: 600;
+  }
+  .etiquette.fiable { color: var(--bon); border-color: #a7cdb1; }
+  .deduction.rouge {
+    background: var(--rouge-fond); border: 1px solid var(--rouge-bord); border-radius: 9px;
+    padding: 13px 14px; margin-bottom: 12px;
+  }
+  .deduction.rouge .constat { color: var(--alerte); }
+  .deduction.rouge .geste { background: #fff; }
+  .deduction.rouge + .deduction { border-top: 0; }
+
+  /* 3. Ou poser la batee --------------------------------------------------- */
+  .ici { margin: 0 0 12px; padding: 12px 14px; background: #f4f1ea; border-left: 4px solid var(--accent); border-radius: 0 8px 8px 0; font-size: 16px; }
+  .check { margin: 0; padding: 0; list-style: none; font-size: 15px; }
+  .check li { padding: 7px 0 7px 30px; position: relative; border-top: 1px solid var(--bord); }
+  .check li::before { content: ""; position: absolute; left: 2px; top: 11px; width: 16px; height: 16px; border: 2px solid var(--accent); border-radius: 4px; }
+  .protocole { margin: 14px 0 0; padding-left: 22px; font-size: 15px; }
+  .protocole li { margin-bottom: 7px; }
+  .protocole .rien { color: var(--rien); } .protocole .paillettes { color: #7a5a06; } .protocole .bon { color: var(--bon); }
+  .protocole b { font-weight: 700; }
+
+  /* 4. Candidats ----------------------------------------------------------- */
+  .candidats { margin: 0; padding: 0; list-style: none; }
+  .candidat {
+    width: 100%; text-align: left; justify-content: flex-start; align-items: flex-start;
+    margin-top: 9px; padding: 11px 13px; gap: 12px; font-weight: 500; min-height: 0;
+  }
+  .candidat .num {
+    flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--texte); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px;
+  }
+  .candidat.lu .num { background: var(--accent); }
+  .candidat .corps { flex: 1; min-width: 0; }
+  .candidat .nom { font-weight: 600; display: block; font-size: 15.5px; }
+  .candidat .ou { color: var(--doux); font-size: 13.5px; display: block; }
+  .candidat .pourquoi { font-size: 14px; display: block; margin-top: 3px; }
+
+  /* 5. Plan ---------------------------------------------------------------- */
+  svg.plan { display: block; width: 100%; height: auto; border-radius: 8px; background: #f2efe7; touch-action: manipulation; }
+  svg.plan .cible { cursor: pointer; }
+  .legende-plan { font-size: 12.5px; color: var(--doux); margin: 8px 0 0; text-align: center; }
+  .echelles { display: flex; gap: 8px; margin-bottom: 10px; }
+  .echelles button { min-height: 40px; padding: 8px 12px; font-size: 14px; font-weight: 500; }
+  .echelles button.actif { background: var(--texte); color: #fff; border-color: var(--texte); }
+
+  /* 6. Noter : barre fixe + tiroir ----------------------------------------- */
+  .barre {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    background: rgba(255,254,251,.96); border-top: 1px solid var(--bord);
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    backdrop-filter: blur(6px);
+  }
+  .barre-int { max-width: 640px; margin: 0 auto; }
+  .barre-contexte { font-size: 12.5px; color: var(--doux); margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .barre-contexte b { color: var(--texte); }
+  .resultats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .resultats button { flex-direction: column; gap: 2px; padding: 8px 6px; min-height: 54px; font-size: 13.5px; line-height: 1.1; }
+  .resultats button b { font-size: 20px; line-height: 1; }
+  .resultats button[data-r="rien"] { border-color: var(--rien); color: var(--rien); }
+  .resultats button[data-r="paillettes"] { border-color: var(--paillettes); color: #7a5a06; }
+  .resultats button[data-r="bon"] { border-color: var(--bon); color: var(--bon); }
+  .resultats button.choisi[data-r="rien"] { background: var(--rien); color: #fff; }
+  .resultats button.choisi[data-r="paillettes"] { background: var(--paillettes); color: #fff; }
+  .resultats button.choisi[data-r="bon"] { background: var(--bon); color: #fff; }
+
+  .voile { position: fixed; inset: 0; background: rgba(20,23,28,.45); z-index: 30; }
+  .tiroir {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; background: var(--carte);
+    border-radius: 14px 14px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+    max-height: 88vh; overflow-y: auto; box-shadow: 0 -8px 30px rgba(0,0,0,.18);
+  }
+  .tiroir-int { max-width: 640px; margin: 0 auto; }
+  .tiroir h3 { margin: 0 0 6px; font-size: 18px; }
+  .tiroir .ou-note { font-size: 14px; color: var(--doux); margin: 0; }
+  .tiroir .ou-note b { color: var(--texte); }
+  .verdict-tiroir { display: inline-block; margin-top: 8px; padding: 4px 10px; border-radius: 6px; color: #fff; font-weight: 700; }
+  .verdict-tiroir.rien { background: var(--rien); } .verdict-tiroir.paillettes { background: var(--paillettes); } .verdict-tiroir.bon { background: var(--bon); }
+
+  /* 7. Releves ------------------------------------------------------------- */
   .releve {
     border-top: 1px solid var(--bord); padding: 11px 0; font-size: 14.5px;
     display: flex; gap: 11px; align-items: flex-start;
@@ -167,15 +253,6 @@
   .pastille.paillettes { background: var(--paillettes); }
   .pastille.bon { background: var(--bon); }
   .releve .quand { color: var(--doux); font-size: 12.5px; }
-  .actions { display: flex; gap: 9px; margin-top: 14px; }
-  .actions button { flex: 1; }
-  .vide { color: var(--doux); font-size: 14.5px; }
-  .compte { float: right; font-size: 13px; color: var(--doux); font-weight: 400; text-transform: none; letter-spacing: 0; }
-
-  .message { font-size: 14px; margin-top: 11px; padding: 10px 12px; border-radius: 7px; display: none; }
-  .message.visible { display: block; }
-  .message.ok { background: #e8f3ea; color: #14532d; }
-  .message.ko { background: #fbeae7; color: #8a2718; }
 
   @media (min-width: 620px) { body { font-size: 17.5px; } .enveloppe { padding: 24px; } }
 </style>
@@ -188,62 +265,70 @@
   <div class="etat-zone" id="etat-zone">aucune zone</div>
 </header>
 
-<!-- 1. POSITION ------------------------------------------------------------>
-<section class="bloc">
-  <h2>Position</h2>
-  <div id="position-corps">
-    <button class="principal" id="localiser">Me localiser</button>
+<!-- 1. OU JE SUIS --------------------------------------------------------- -->
+<section class="bloc" id="bloc-ou">
+  <h2>Où je suis</h2>
+  <div id="ou-corps"></div>
+  <div id="choix-manuel" class="choix" hidden>
+    <div class="champ">
+      <label for="choix-riviere">Cours d’eau</label>
+      <select id="choix-riviere"></select>
+    </div>
+    <div class="champ">
+      <label for="choix-troncon">Tronçon, de l’amont vers l’aval</label>
+      <select id="choix-troncon"></select>
+    </div>
+    <div class="actions">
+      <button class="principal" id="choix-valider">Me placer là</button>
+      <button id="choix-annuler">Annuler</button>
+    </div>
   </div>
 </section>
 
-<!-- 2. COLLECTE : avant le verdict, deliberement ---------------------------->
-<section class="bloc" id="bloc-collecte" hidden>
-  <h2>J'ai lavé ici</h2>
-  <div class="resultats">
-    <button data-r="rien"><b>∅</b>rien</button>
-    <button data-r="paillettes"><b>··</b>paillettes</button>
-    <button data-r="bon"><b>✦</b>bon</button>
-  </div>
-  <div class="champ">
-    <label for="batees">Nombre de bâtées</label>
-    <input type="number" id="batees" inputmode="numeric" min="1" max="999" placeholder="ex. 5">
-  </div>
-  <div class="champ">
-    <label for="piege">Piège observé sur place</label>
-    <select id="piege">
-      <option value="">— je ne sais pas / rien de net —</option>
-      <option value="intrados">intrados de méandre</option>
-      <option value="confluence">aval de confluence</option>
-      <option value="barre_rocheuse">barre rocheuse, bedrock affleurant</option>
-      <option value="bloc">derrière un bloc</option>
-      <option value="rupture_pente">rupture de pente, sortie de rapide</option>
-      <option value="elargissement">élargissement après étranglement</option>
-      <option value="racines">embâcle, racines</option>
-      <option value="autre">autre</option>
-    </select>
-  </div>
-  <div class="champ">
-    <label for="note">Note libre</label>
-    <textarea id="note" placeholder="profondeur, nature du fond, taille des paillettes…"></textarea>
-  </div>
-  <button class="principal" id="enregistrer" style="margin-top:14px" disabled>Enregistrer le relevé</button>
-  <div class="message" id="message-collecte"></div>
+<!-- 2. CE QUE LE TERRAIN DIT ICI ------------------------------------------ -->
+<section class="bloc" id="bloc-terrain" hidden>
+  <h2>Ce que le terrain dit ici</h2>
+  <div id="terrain-corps"></div>
 </section>
 
-<!-- 3. VERDICT ------------------------------------------------------------->
-<section class="bloc" id="bloc-verdict" hidden>
-  <h2>Ce que dit le modèle</h2>
-  <div id="verdict-corps"></div>
+<!-- 3. OU POSER LA BATEE -------------------------------------------------- -->
+<section class="bloc" id="bloc-batee" hidden>
+  <h2>Où poser la batée</h2>
+  <div id="batee-ici"></div>
+  <ul class="check">
+    <li>Bedrock affleurant, et ses fissures <b>en travers</b> du courant</li>
+    <li>Tête amont des barres de graviers, à l’intérieur des virages</li>
+    <li>Aval immédiat des gros blocs, dans leur ombre de courant</li>
+    <li>Argile compacte ou croûte dure sous les graviers : <b>faux bedrock</b>, l’or s’arrête dessus comme sur la roche</li>
+    <li>Sable noir et petits grenats au fond de la batée : les lourds sont passés par là</li>
+    <li>Galets imbriqués (pavage) : le courant a trié, les fines sont parties</li>
+  </ul>
+  <ol class="protocole">
+    <li><b>Trois bâtées</b> au meilleur point, creusées jusqu’au bedrock ou à l’argile. Pas une de plus avant de juger.</li>
+    <li>Deux ou trois avec des couleurs : travailler <b>latéralement</b> autour du point, noter <b class="bon">bon</b>.</li>
+    <li>Une seule : une <b>quatrième</b> au même endroit, puis décider — <b class="paillettes">paillettes</b> si elle confirme, <b class="rien">rien</b> sinon.</li>
+    <li>Aucune : noter <b class="rien">rien</b> et passer au candidat suivant. Un « rien » vaut autant qu’une trouvaille.</li>
+  </ol>
 </section>
 
-<!-- 4. MINI-PLAN ----------------------------------------------------------->
+<!-- 4. PROCHAINS CANDIDATS ------------------------------------------------ -->
+<section class="bloc" id="bloc-candidats" hidden>
+  <h2>Prochains candidats <span class="compte">à moins de 2 km</span></h2>
+  <div id="candidats-corps"></div>
+</section>
+
+<!-- 5. PLAN --------------------------------------------------------------- -->
 <section class="bloc" id="bloc-plan" hidden>
-  <h2>Autour de moi</h2>
+  <h2>Plan</h2>
+  <div class="echelles">
+    <button data-rayon="500" class="actif">500 m</button>
+    <button data-rayon="2000">2 km</button>
+  </div>
   <div id="plan-corps"></div>
 </section>
 
-<!-- 5. RELEVES ------------------------------------------------------------->
-<section class="bloc">
+<!-- 7. RELEVES ------------------------------------------------------------ -->
+<section class="bloc" id="bloc-releves">
   <h2>Mes relevés <span class="compte" id="compte-releves"></span></h2>
   <div id="liste-releves"></div>
   <div class="actions">
@@ -253,38 +338,106 @@
   <div class="message" id="message-releves"></div>
 </section>
 
-<!-- 6. ZONE ---------------------------------------------------------------->
-<section class="bloc">
-  <h2>Zone analysée</h2>
-  <p class="vide" id="zone-resume">
-    Charge le GeoJSON produit par <code>./orp analyser</code> pour voir le score
-    des tronçons. Sans lui, le carnet fonctionne quand même : la position et le
-    résultat suffisent à constituer la vérité terrain.
-  </p>
-  <div class="champ">
-    <label for="fichier">Fichier .geojson</label>
-    <input type="file" id="fichier" accept=".geojson,.json,application/geo+json,application/json">
+<!-- 8. ZONE --------------------------------------------------------------- -->
+<section class="bloc" id="bloc-zone">
+  <h2>Zone</h2>
+  <p class="vide" id="zone-resume"></p>
+  <div class="champ" id="zone-publiees" hidden>
+    <label for="zone-choix">Zones publiées avec l’application</label>
+    <select id="zone-choix"></select>
+    <button id="zone-charger" style="margin-top:9px">Charger cette zone</button>
   </div>
+  <div class="champ">
+    <label for="fichier">Fichier <code>.json</code> (<code>./orp emporter</code>) ou <code>.geojson</code> (<code>./orp analyser</code>)</label>
+    <input type="file" id="fichier" accept=".json,.geojson,application/json,application/geo+json">
+  </div>
+  <button class="discret" id="zone-oublier" style="margin-top:12px" hidden>Retirer la zone de cet appareil</button>
   <div class="message" id="message-zone"></div>
 </section>
 
 </div>
+
+<!-- 6. NOTER : barre fixe ------------------------------------------------- -->
+<div class="barre" id="barre">
+  <div class="barre-int">
+    <div class="barre-contexte" id="barre-contexte">Position inconnue</div>
+    <div class="resultats">
+      <button data-r="rien" disabled><b>∅</b>rien</button>
+      <button data-r="paillettes" disabled><b>··</b>paillettes</button>
+      <button data-r="bon" disabled><b>✦</b>bon</button>
+    </div>
+  </div>
+</div>
+<div class="voile" id="voile" hidden></div>
+<div class="tiroir" id="tiroir" hidden>
+  <div class="tiroir-int">
+    <h3>Noter le relevé</h3>
+    <p class="ou-note" id="tiroir-ou"></p>
+    <span class="verdict-tiroir" id="tiroir-verdict"></span>
+    <div class="champ">
+      <label for="batees">Nombre de bâtées</label>
+      <input type="number" id="batees" inputmode="numeric" min="1" max="999" placeholder="ex. 3">
+    </div>
+    <div class="champ">
+      <label for="piege">Piège testé</label>
+      <select id="piege">
+        <option value="">— je ne sais pas / rien de net —</option>
+        <option value="intrados">tête de barre, intrados de méandre</option>
+        <option value="confluence">aval de confluence</option>
+        <option value="barre_rocheuse">bedrock affleurant, fissures</option>
+        <option value="bloc">derrière un bloc</option>
+        <option value="rupture_pente">rupture de pente, sortie de rapide</option>
+        <option value="elargissement">élargissement après étranglement</option>
+        <option value="argile">couche d’argile, faux bedrock</option>
+        <option value="racines">embâcle, racines</option>
+        <option value="autre">autre</option>
+      </select>
+    </div>
+    <div class="champ">
+      <label for="note">Note libre</label>
+      <textarea id="note" placeholder="profondeur atteinte, nature du fond, taille des paillettes…"></textarea>
+    </div>
+    <div class="actions">
+      <button class="principal" id="enregistrer">Enregistrer</button>
+      <button id="annuler">Annuler</button>
+    </div>
+    <div class="message" id="message-collecte"></div>
+  </div>
+</div>
+
 <script>
 'use strict';
 
-const CLE_ZONE = 'orpailleur.terrain.zone.v1';
-const CLE_RELEVES = 'orpailleur.terrain.releves.v1';
+/* ------------------------------------------------------------- constantes */
+
+const FORMAT_ZONE = 'orpailleur-terrain/2';
+const BASE_IDB = 'orpailleur-terrain', MAGASIN = 'kv', CLE_ZONE = 'zone';
+const CLE_ZONE_LOCALE = 'orpailleur.terrain.zone.v2';       // repli sans IndexedDB
+const CLE_ZONE_ANCIENNE = 'orpailleur.terrain.zone.v1';     // format abandonne
+const CLE_RELEVES = 'orpailleur.terrain.releves.v1';        // inchangee : les releves existants restent lisibles
 
 // Au-dela, la position ne designe plus un banc de graviers mais un quartier.
 const PRECISION_ACCEPTABLE_M = 25;
-// Au-dela de cette distance au troncon le plus proche, on ne prétend pas savoir
+// Au-dela de cette distance au troncon le plus proche, on ne pretend pas savoir
 // sur quel cours d'eau on se trouve.
 const RATTACHEMENT_MAX_M = 150;
+// Les candidats sont cherches dans ce rayon : une demi-heure de marche en rive.
+const RAYON_CANDIDATS_M = 2000;
+const NB_CANDIDATS = 5;
 
 const RAMPE = [[0, [68, 80, 107]], [0.35, [79, 127, 122]], [0.55, [216, 179, 74]],
                [0.75, [226, 130, 47]], [1, [214, 53, 59]]];
+const CAPS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
 
-const ETAT = { zone: null, position: null, troncon: null, releves: [], resultat: null };
+const ETAT = {
+  zone: null, parId: new Map(),
+  gps: null, recherche: false, erreurGps: null, surveillance: null,
+  manuelId: null,          // troncon choisi a la main : il tient lieu de position
+  luId: null,              // troncon qu'on LIT sans y etre (candidat, plan)
+  suiviId: null,           // dernier candidat touche, pour le champ `candidat` du releve
+  position: null, troncon: null, lecture: null, candidats: [],
+  releves: [], resultat: null, rayonPlan: 500,
+};
 
 /* ------------------------------------------------------------- utilitaires */
 
@@ -300,20 +453,44 @@ function couleurScore(score) {
   return 'rgb(214,53,59)';
 }
 
-function lire(cle, defaut) {
+function lireLocal(cle, defaut) {
   try {
     const brut = localStorage.getItem(cle);
     return brut ? JSON.parse(brut) : defaut;
   } catch (e) { return defaut; }
 }
 
-function ecrire(cle, valeur) {
+function ecrireLocal(cle, valeur) {
   try { localStorage.setItem(cle, JSON.stringify(valeur)); return true; }
   catch (e) { return false; }
 }
 
 function distance(metres) {
-  return metres < 1000 ? Math.round(metres) + ' m' : (metres / 1000).toFixed(1) + ' km';
+  return metres < 1000 ? Math.round(metres) + ' m' : (metres / 1000).toFixed(1).replace('.', ',') + ' km';
+}
+
+/** Pente en pour cent, a la francaise : 0,40 % ; 3,1 %. */
+function pct(pente) {
+  const v = Number(pente) * 100;
+  return (v < 1 ? v.toFixed(2) : v.toFixed(1)).replace('.', ',') + ' %';
+}
+
+function ordinal(k) { return k === 1 ? '1<sup>er</sup>' : k + '<sup>e</sup>'; }
+
+/** « de » + nom de riviere, contracte comme on le dit : du Gardon, des Gardons,
+ *  de la Cèze, de l’Hérault. Les noms de la BD TOPO portent leur article. */
+function deNom(nom) {
+  const n = String(nom);
+  if (/^le /i.test(n)) return 'du ' + n.slice(3);
+  if (/^les /i.test(n)) return 'des ' + n.slice(4);
+  return 'de ' + n;
+}
+function ordinalTexte(k) { return k === 1 ? '1er' : k + 'e'; }
+function fmt(v) { return v == null ? '—' : Number(v).toFixed(2); }
+
+function echapper(s) {
+  return String(s).replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 function afficherMessage(id, texte, ok) {
@@ -340,36 +517,340 @@ function distancePointSegment(px, py, ax, ay, bx, by) {
   return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
 }
 
+/** Distance (m) d'un point a un troncon. */
+function distanceTroncon(lon, lat, t, m) {
+  const pts = t.pts;
+  let dmin = Infinity;
+  for (let i = 1; i < pts.length; i += 1) {
+    const d = distancePointSegment(0, 0,
+      (pts[i - 1][0] - lon) * m.mx, (pts[i - 1][1] - lat) * m.my,
+      (pts[i][0] - lon) * m.mx, (pts[i][1] - lat) * m.my);
+    if (d < dmin) dmin = d;
+  }
+  return dmin;
+}
+
 /** Troncon le plus proche d'un point, et sa distance en metres. */
 function plusProche(lon, lat, troncons) {
-  const { mx, my } = metrique(lat);
+  const m = metrique(lat);
   let meilleur = null, dmin = Infinity;
   for (const t of troncons) {
-    const pts = t.pts;
-    for (let i = 1; i < pts.length; i += 1) {
-      const d = distancePointSegment(
-        0, 0,
-        (pts[i - 1][0] - lon) * mx, (pts[i - 1][1] - lat) * my,
-        (pts[i][0] - lon) * mx, (pts[i][1] - lat) * my);
-      if (d < dmin) { dmin = d; meilleur = t; }
-    }
+    const d = distanceTroncon(lon, lat, t, m);
+    if (d < dmin) { dmin = d; meilleur = t; }
   }
   return meilleur ? { troncon: meilleur, distance_m: dmin } : null;
 }
 
+/** Point a mi-longueur du troncon. Le sommet median ne suffit pas : un troncon
+ *  de deux sommets n'en a pas, et c'est ce point qui tient lieu de position
+ *  quand on choisit le troncon a la main. */
+function milieu(t) {
+  const pts = t.pts;
+  if (pts.length < 2) return pts[0];
+  const m = metrique(pts[0][1]);
+  const longueurs = [0];
+  for (let i = 1; i < pts.length; i += 1) {
+    longueurs.push(longueurs[i - 1] + Math.hypot((pts[i][0] - pts[i - 1][0]) * m.mx, (pts[i][1] - pts[i - 1][1]) * m.my));
+  }
+  const moitie = longueurs[longueurs.length - 1] / 2;
+  for (let i = 1; i < pts.length; i += 1) {
+    if (longueurs[i] >= moitie) {
+      const part = longueurs[i] === longueurs[i - 1] ? 0 : (moitie - longueurs[i - 1]) / (longueurs[i] - longueurs[i - 1]);
+      return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * part, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * part];
+    }
+  }
+  return pts[pts.length - 1];
+}
+
+/** Direction, en huit secteurs, du point `de` vers le point `vers`. */
+function capVers(de, vers, m) {
+  const dx = (vers[0] - de.lon) * m.mx, dy = (vers[1] - de.lat) * m.my;
+  if (Math.hypot(dx, dy) < 1) return '';
+  const angle = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;   // 0 = nord, sens horaire
+  return CAPS[Math.round(angle / 45) % 8];
+}
+
+/* ---------------------------------------------------------------- physique */
+
+/** Pente d'equilibre attendue pour un lit de cette largeur (m/m). Meme relation
+ *  que le modele (geom/profile.py) : un ruisseau de 2 m coule a 3 %, un fleuve
+ *  de 35 m a 0,2 %. Ce qui depose n'est pas une pente faible dans l'absolu,
+ *  mais une pente faible POUR CE COURS D'EAU-LA. */
+function penteRegime(largeur) {
+  return 0.058 / Math.pow(Math.max(Number(largeur) || 0.5, 0.5), 0.95);
+}
+
+function noteGradient(rapport) {
+  return Math.exp(-Math.pow(Math.log(Math.max(rapport / 0.4, 1e-3)), 2) / 2);
+}
+
+/* -------------------------------------------------------------- deductions */
+
+/** Ce que chaque critere du modele encode, dit en clair : un CONSTAT que l'on
+ *  peut verifier a l'oeil, la CONSEQUENCE physique, et le GESTE qui en decoule.
+ *
+ *  Les seuils sont ceux du modele (geom/profile.py, geom/morphometry.py,
+ *  geom/confinement.py, scoring/criteria.py). Chaque deduction porte sa
+ *  fiabilite : la pente est le seul signal dont la validation (31 cours d'eau)
+ *  a montre qu'il classe les bons coins ; les autres sont des mecanismes de
+ *  piegeage plausibles, a verifier sur place ; les deux derniers (source amont,
+ *  arsenic) disent QUELLE riviere porte de l'or, pas OU il s'arrete. */
+function deduire(t) {
+  const d = [];
+  const s = t.s || {};
+  const w = Number(t.largeur) || null;
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+  if (t.stagnant) {
+    d.push({ cle: 'stagnant', force: 10, rouge: true, fiabilite: 'verifier', titre: 'lit stagnant',
+      constat: 'Lit stagnant' + (t.nature ? ' : ' + t.nature : '') + '.',
+      consequence: 'Le courant ne trie plus rien : les fines stériles recouvrent le fond, l’or est hors d’atteinte.',
+      geste: 'Ne pas insister ici. Passer au candidat suivant.' });
+  }
+
+  if (num(t.pente) !== null && w) {
+    const regime = penteRegime(w), r = t.pente / regime, part = Math.round(r * 100);
+    const base = 'Pente ' + pct(t.pente) + ' pour un lit de ' + Math.round(w) + ' m, dont la pente d’équilibre est ' + pct(regime) + ' : ';
+    const force = num(s.low_gradient) !== null ? s.low_gradient : noteGradient(r);
+    if (r <= 0.02) {
+      d.push({ cle: 'pente', force: 9, rouge: true, fiabilite: 'fiable', titre: 'bief mort',
+        constat: base + 'bief mort.',
+        consequence: 'À cette pente, plus rien ne circule : les fines stériles enfouissent tout, comme dans une retenue.',
+        geste: 'Ne pas insister. Remonter jusqu’au premier rapide, ou passer au candidat suivant.' });
+    } else if (r < 0.2) {
+      d.push({ cle: 'pente', force: force, fiabilite: 'fiable', titre: 'bief très plat',
+        constat: base + part + ' % de l’équilibre, très plat.',
+        consequence: 'Le bief accumule, mais trie mal : beaucoup de fines au-dessus des lourds.',
+        geste: 'Creuser profond, jusqu’à l’argile ou au bedrock. Ne rien conclure des vingt premiers centimètres.' });
+    } else if (r <= 0.8) {
+      d.push({ cle: 'pente', force: force, fiabilite: 'fiable', titre: 'bief qui accumule',
+        constat: base + part + ' % de l’équilibre.',
+        consequence: 'Le bief est en déficit d’énergie : il accumule ce qui vient d’amont, et les lourds s’arrêtent les premiers.',
+        geste: 'Creuser jusqu’au bedrock ou à la couche d’argile (faux bedrock) : c’est là que les lourds se sont arrêtés.' });
+    } else if (r <= 1.5) {
+      d.push({ cle: 'pente', force: force, fiabilite: 'fiable', titre: 'pente d’équilibre',
+        constat: base + part + ' % de l’équilibre.',
+        consequence: 'Ni accumulation ni évacuation nette : ce sont les pièges locaux qui décident.',
+        geste: 'Suivre les autres signaux ci-dessous. Sans eux, ne tester que l’abri des gros blocs.' });
+    } else {
+      d.push({ cle: 'pente', force: force, fiabilite: 'fiable', titre: 'bief qui évacue',
+        constat: base + part + ' % de l’équilibre, pente forte.',
+        consequence: 'Le courant emporte : peu de dépôt en long, l’or ne s’arrête qu’aux obstacles.',
+        geste: 'Chercher les pièges ponctuels : marmites, fissures en travers du courant, aval immédiat des gros blocs.' });
+    }
+  }
+
+  if (num(s.slope_break) !== null && s.slope_break >= 0.30) {
+    const deux = num(t.pente_amont) !== null && num(t.pente) !== null;
+    d.push({ cle: 'rupture', force: s.slope_break, fiabilite: 'verifier', titre: 'rupture de pente',
+      constat: (deux ? 'La pente passe de ' + pct(t.pente_amont) + ' en amont à ' + pct(t.pente) + ' ici'
+                     : 'Nette chute de pente en entrant dans ce tronçon') +
+               ' : le courant perd ' + Math.round(s.slope_break * 100) + ' % de sa pente.',
+      consequence: 'Le courant lâche sa charge là où il ralentit : à l’entrée du tronçon, pas en son milieu.',
+      geste: 'Sonder les premiers mètres du tronçon, côté amont, au pied du rapide.' });
+  }
+
+  if (num(s.stream_power_drop) !== null && s.stream_power_drop >= 0.30) {
+    d.push({ cle: 'puissance', force: s.stream_power_drop, fiabilite: 'verifier', titre: 'chute de puissance',
+      constat: 'La rivière perd environ ' + Math.round(s.stream_power_drop * 100) + ' % de sa puissance en arrivant ici (débit estimé, pente et largeur).',
+      consequence: 'Ce qu’elle portait encore en amont tombe ici.',
+      geste: 'Fouiller l’ombre de courant des gros blocs (juste en aval) et les creux du bedrock.' });
+  }
+
+  if (num(s.meander_inner_bend) !== null && s.meander_inner_bend >= 0.35) {
+    const rive = /rive (gauche|droite)/.test(t.intrados || '') ? t.intrados : null;
+    d.push({ cle: 'meandre', force: s.meander_inner_bend, fiabilite: 'verifier',
+      titre: rive ? 'intrados ' + rive : 'intrados de méandre',
+      constat: 'Virage marqué' + (num(t.sinuosite) !== null ? ' (sinuosité ' + t.sinuosite.toFixed(2).replace('.', ',') + ')' : '') +
+               (rive ? ', intrados en ' + rive : '') + '.',
+      consequence: 'Le courant ralentit à l’intérieur du virage : la barre de graviers s’y construit, et les lourds s’arrêtent à sa tête.',
+      geste: 'Tester la tête amont de la barre' + (rive ? ', côté ' + rive + ' (rives vues en regardant vers l’aval)' : ', à l’intérieur du virage') +
+             ', sur ses vingt premiers mètres, au contact du gravier grossier ou du bedrock.' });
+  }
+
+  if (num(s.confluence) !== null && s.confluence > 0.15) {
+    d.push({ cle: 'confluence', force: s.confluence, fiabilite: 'verifier', titre: 'aval de confluence',
+      constat: 'Confluence juste en amont, avec un affluent qui pèse dans le débit.',
+      consequence: 'Deux courants qui se rencontrent créent une turbulence, puis un ralentissement juste en aval.',
+      geste: 'Rive du côté de l’affluent, dix à cinquante mètres en aval du point de rencontre.' });
+  }
+
+  if (num(s.width_expansion) !== null && s.width_expansion >= 0.20) {
+    const rapport = 1.05 + s.width_expansion * 0.95;
+    d.push({ cle: 'elargissement', force: s.width_expansion, fiabilite: 'verifier', titre: 'élargissement',
+      constat: 'Le lit s’élargit d’environ ' + Math.round((rapport - 1) * 100) + ' % après un étranglement amont.',
+      consequence: 'Le courant freine brutalement à l’entrée de la zone large : la charge lourde tombe dès le débouché.',
+      geste: 'Sonder le débouché, les premiers mètres de la zone large. Pas le fond de l’élargissement.' });
+  }
+
+  const v = num(t.largeur_vallee);
+  if (w && v !== null) {
+    const rapport = v / w;
+    const force = num(s.confinement) !== null ? s.confinement : 0.5;
+    if (rapport < 3) {
+      d.push({ cle: 'vallee', force: force, fiabilite: 'verifier', titre: 'gorge',
+        constat: 'Gorge : fond de vallée de ' + Math.round(v) + ' m pour un lit de ' + Math.round(w) + ' m.',
+        consequence: 'Peu de volume de graviers, mais des pièges rocheux réels.',
+        geste: 'Marmites, fissures en travers du courant, graviers coincés dans les fentes du bedrock, aval des gros blocs.' });
+    } else if (rapport <= 15) {
+      d.push({ cle: 'vallee', force: force, fiabilite: 'verifier', titre: 'vallée équilibrée',
+        constat: 'Vallée équilibrée : fond de ' + Math.round(v) + ' m pour un lit de ' + Math.round(w) + ' m.',
+        consequence: 'Alternance de barres de graviers et de bedrock affleurant : la configuration classique des placers exploitables.',
+        geste: 'Chercher les barres de graviers posées sur un bedrock visible, et creuser jusqu’à lui.' });
+    } else {
+      d.push({ cle: 'vallee', force: force, fiabilite: 'verifier', titre: 'plaine alluviale',
+        constat: 'Plaine alluviale : fond de vallée de ' + Math.round(v) + ' m pour un lit de ' + Math.round(w) + ' m.',
+        consequence: 'Le bedrock est enfoui sous des mètres de fines : l’or ancien est hors d’atteinte.',
+        geste: 'Ne creuser qu’aux affleurements rocheux ou dans les barres actives récentes. Sinon, passer.' });
+    }
+  } else if (w && num(s.confinement) !== null && s.confinement <= 0.06) {
+    d.push({ cle: 'vallee', force: s.confinement, fiabilite: 'verifier', titre: 'plaine alluviale',
+      constat: 'Aucun versant à moins de 320 m du lit : plaine alluviale.',
+      consequence: 'Le bedrock est enfoui sous des mètres de fines : l’or ancien est hors d’atteinte.',
+      geste: 'Ne creuser qu’aux affleurements rocheux ou dans les barres actives récentes. Sinon, passer.' });
+  }
+
+  if (num(s.placer_host) !== null && s.placer_host >= 0.7) {
+    d.push({ cle: 'placer', force: s.placer_host, fiabilite: 'verifier', titre: 'alluvions sur socle',
+      constat: 'Le lit repose sur des alluvions' + (s.placer_host >= 0.99 ? ' au contact du socle' : '') + ' (carte géologique).',
+      consequence: 'Le bedrock est proche sous les graviers : l’or n’a pas des mètres de stérile au-dessus de lui.',
+      geste: 'Atteindre le contact graviers/roche : c’est là que l’or s’arrête.' });
+  }
+
+  if (t.indice_amont) {
+    d.push({ cle: 'source', force: num(s.upstream_source) !== null ? s.upstream_source : 0.5, fiabilite: 'contexte', titre: 'source amont',
+      constat: String(t.indice_amont).charAt(0).toUpperCase() + String(t.indice_amont).slice(1) +
+               (num(t.indice_km) !== null ? ' à ' + t.indice_km.toFixed(1).replace('.', ',') + ' km en amont' : ' en amont') +
+               (t.indice_detail ? ' (' + t.indice_detail + ')' : '') + '.',
+      consequence: 'La rivière draine une minéralisation connue : de l’or peut arriver jusqu’ici.',
+      geste: 'Cela dit qu’il y en a dans la rivière, pas où il s’est déposé : les signaux de piégeage ci-dessus décident du point.' });
+  }
+
+  if (t.arsenic_station) {
+    d.push({ cle: 'arsenic', force: num(s.anomalie_geochimique) !== null ? s.anomalie_geochimique : 0.5, fiabilite: 'contexte', titre: 'arsenic amont',
+      constat: 'Arsenic au-dessus du fond régional à la station ' + t.arsenic_station +
+               (num(t.arsenic_km) !== null ? ' (' + t.arsenic_km.toFixed(1).replace('.', ',') + ' km)' : '') + '.',
+      consequence: 'L’arsenic accompagne les filons aurifères : c’est un traceur de l’or dans le sédiment.',
+      geste: 'Même lecture que la source amont : la rivière en porte, reste à trouver où il s’arrête.' });
+  }
+
+  const ordre = { fiable: 1, verifier: 2, contexte: 3 };
+  d.sort((a, b) => (a.rouge ? 0 : ordre[a.fiabilite]) - (b.rouge ? 0 : ordre[b.fiabilite]) || b.force - a.force);
+  return d;
+}
+
+const ETIQUETTES = {
+  fiable: ['signal le plus fiable (31 cours d’eau)', 'fiable'],
+  verifier: ['à vérifier sur place', ''],
+  contexte: ['contexte : quelle rivière, pas où', ''],
+};
+
+/** Les faits mesurables du troncon, en clair. */
+function faits(t) {
+  const f = [];
+  const w = Number(t.largeur) || null;
+  if (w) f.push(['Largeur du lit', Math.round(w) + ' m']);
+  if (typeof t.pente === 'number') {
+    f.push(['Pente', pct(t.pente) + (w ? ' · ' + Math.round(t.pente / penteRegime(w) * 100) + ' % de l’équilibre' : '')]);
+  }
+  if (w && typeof t.largeur_vallee === 'number') {
+    const r = t.largeur_vallee / w;
+    f.push(['Vallée', (r < 3 ? 'gorge' : r <= 15 ? 'équilibrée' : 'plaine') + ' · fond ' + Math.round(t.largeur_vallee) + ' m']);
+  }
+  if (typeof t.altitude === 'number') f.push(['Altitude', Math.round(t.altitude) + ' m']);
+  if (t.nature) f.push(['Nature du lit', t.nature]);
+  if (t.s && typeof t.s.meander_inner_bend === 'number' && t.s.meander_inner_bend >= 0.35 && t.intrados) {
+    f.push(['Rive à prospecter', t.intrados]);
+  }
+  if (typeof t.acces === 'number') f.push(['Voie la plus proche', distance(t.acces) + (t.acces_voie ? ' · ' + t.acces_voie : '')]);
+  return f;
+}
+
+/* ------------------------------------------------------------------ rangs */
+
+/** Rang du troncon parmi ceux de sa riviere, et parmi ceux a moins de 2 km. Le
+ *  rang se lit mieux qu'un score : « 3e sur 420 » dit ou l'on est dans la
+ *  riviere ; « 0,71 » ne dit rien sans la distribution. */
+function rangs(t, centre) {
+  const tous = ETAT.zone.troncons;
+  const note = (x) => (typeof x.score === 'number' ? x.score : -1);
+  const memes = tous.filter((x) => x.nom === t.nom);
+  const resultat = { riviere: { k: 1 + memes.filter((x) => note(x) > note(t)).length, n: memes.length }, proche: null };
+  if (centre) {
+    const m = metrique(centre.lat);
+    const proches = tous.filter((x) => distanceTroncon(centre.lon, centre.lat, x, m) <= RAYON_CANDIDATS_M);
+    if (proches.length) {
+      resultat.proche = { k: 1 + proches.filter((x) => note(x) > note(t)).length, n: proches.length };
+    }
+  }
+  return resultat;
+}
+
+/* -------------------------------------------------------------- candidats */
+
+function sens(reference, t) {
+  if (!reference || reference.nom !== t.nom) return '';
+  if (typeof reference.altitude !== 'number' || typeof t.altitude !== 'number') return '';
+  const ecart = t.altitude - reference.altitude;
+  return ecart > 1 ? 'amont' : ecart < -1 ? 'aval' : '';
+}
+
+/** Deux mots pour dire pourquoi un candidat en est un. La pente d'equilibre
+ *  n'explique rien : on ne la cite pas. */
+function raisons(t) {
+  const utiles = deduire(t).filter((x) => x.fiabilite !== 'contexte' &&
+    (x.rouge || x.force >= 0.3 || (x.cle === 'pente' && x.titre !== 'pente d’équilibre')));
+  const mots = utiles.slice(0, 2).map((x) => x.titre);
+  if (!mots.length) mots.push('pente ' + (typeof t.pente === 'number' ? pct(t.pente) : 'inconnue'));
+  return mots.join(' · ');
+}
+
+/** Meilleurs troncons a moins de 2 km, hors celui qu'on lit et hors lits stagnants. */
+function chercherCandidats(centre, exclus) {
+  const m = metrique(centre.lat);
+  const liste = [];
+  for (const t of ETAT.zone.troncons) {
+    if (exclus.includes(t) || t.stagnant || typeof t.score !== 'number') continue;
+    const d = distanceTroncon(centre.lon, centre.lat, t, m);
+    if (d <= RAYON_CANDIDATS_M) liste.push({ troncon: t, distance_m: d });
+  }
+  liste.sort((a, b) => b.troncon.score - a.troncon.score);
+  const reference = ETAT.lecture;
+  return liste.slice(0, NB_CANDIDATS).map((c, i) => ({
+    troncon: c.troncon, distance_m: c.distance_m, numero: i + 1,
+    cap: capVers(centre, milieu(c.troncon), m), sens: sens(reference, c.troncon),
+  }));
+}
+
 /* ------------------------------------------------------------------- zone */
 
-/** Reduit le GeoJSON a ce dont le terrain a besoin.
- *
- *  Un export complet porte une trentaine de proprietes par troncon, dont les
- *  onze sous-scores. Sur sept cents troncons cela depasse le megaoctet, pour
- *  un stockage local qui plafonne autour de cinq. On ne garde que l'utile, et
- *  les coordonnees sont arrondies a cinq decimales -- le metre, soit dix fois
- *  mieux que le GPS d'un telephone. */
-function distiller(geojson) {
-  if (!geojson || geojson.type !== 'FeatureCollection' || !Array.isArray(geojson.features)) {
-    throw new Error('Ce fichier n’est pas une FeatureCollection GeoJSON.');
+function normaliserTroncons(troncons) {
+  const vus = new Set();
+  let doublon = false;
+  for (const t of troncons) {
+    if (typeof t.id !== 'number' || vus.has(t.id)) { doublon = true; break; }
+    vus.add(t.id);
   }
+  if (doublon) troncons.forEach((t, i) => { t.id = i; });
+  for (const t of troncons) {
+    if (!t.s || typeof t.s !== 'object') t.s = {};
+    t.stagnant = !!t.stagnant;
+    if (!t.nom) t.nom = 'cours d’eau sans nom';
+  }
+  return troncons;
+}
+
+/** Export complet de « ./orp analyser » : on ne garde que ce que le terrain lit,
+ *  au meme format que le fichier emporte. Un export anterieur au correctif
+ *  porte 0.0 pour un critere absent ; pour les deductions, c'est equivalent
+ *  (aucun signal), seul le rejeu de ponderation en souffrait. */
+function distiller(geojson, nomFichier) {
+  if (!geojson || geojson.type !== 'FeatureCollection' || !Array.isArray(geojson.features)) {
+    throw new Error('Ce fichier n’est ni une zone emportée ni une FeatureCollection GeoJSON.');
+  }
+  const CRITERES = ['meander_inner_bend', 'slope_break', 'stream_power_drop', 'confluence',
+                    'width_expansion', 'low_gradient', 'upstream_source', 'placer_host',
+                    'fault_proximity', 'confinement', 'anomalie_geochimique'];
   const troncons = [];
   for (const f of geojson.features) {
     const g = f.geometry;
@@ -379,21 +860,21 @@ function distiller(geojson) {
     else if (g.type === 'MultiLineString') lignes = g.coordinates;
     else continue;                                  // les gites, par exemple
     const p = f.properties || {};
+    if (typeof p.score !== 'number') continue;
     for (const ligne of lignes) {
       if (!Array.isArray(ligne) || ligne.length < 2) continue;
+      const s = {};
+      for (const c of CRITERES) s[c] = typeof p['s_' + c] === 'number' ? p['s_' + c] : null;
       troncons.push({
-        id: p.id,
-        nom: p.nom || 'cours d’eau sans nom',
-        score: p.score,
-        piegeage: p.piegeage,
-        disponibilite: p.disponibilite,
-        intrados: p.intrados,
-        largeur: p.largeur_estimee_m,
-        nature: p.nature_du_lit,
-        stagnant: !!p.lit_stagnant,
-        acces: p.acces_m,
-        explication: Array.isArray(p.explication)
-          ? p.explication.slice(0, 3).map((c) => ({ l: c.libelle, c: c.contribution })) : [],
+        id: troncons.length, nom: p.nom || 'cours d’eau sans nom',
+        score: p.score, piegeage: p.piegeage, disponibilite: p.disponibilite,
+        intrados: p.intrados, largeur: p.largeur_estimee_m, largeur_vallee: p.largeur_vallee_m,
+        pente: p.pente_locale, pente_amont: p.pente_amont, sinuosite: p.sinuosite,
+        rayon: p.rayon_courbure_m, altitude: p.altitude_m, nature: p.nature_du_lit,
+        stagnant: !!p.lit_stagnant, acces: p.acces_m, acces_voie: p.acces_voie,
+        indice_amont: p.indice_amont, indice_detail: p.indice_amont_detail, indice_km: p.indice_amont_km,
+        arsenic_station: p.anomalie_station, arsenic_km: p.anomalie_km,
+        s: s,
         pts: ligne.map((c) => [Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5]),
       });
     }
@@ -401,231 +882,588 @@ function distiller(geojson) {
   if (!troncons.length) throw new Error('Aucun tronçon de cours d’eau dans ce fichier.');
   const meta = geojson.metadata || {};
   return {
-    troncons: troncons,
-    seuil: typeof meta.seuil_cible === 'number' ? meta.seuil_cible : null,
+    format: FORMAT_ZONE,
+    nom: (nomFichier || 'zone').replace(/\.(geo)?json$/i, ''),
     code: typeof meta.code === 'string' ? meta.code : null,
+    seuil: typeof meta.seuil_cible === 'number' ? meta.seuil_cible : null,
+    troncons: normaliserTroncons(troncons),
     charge_le: new Date().toISOString(),
   };
 }
 
-function appliquerZone(zone, silencieux) {
+/** Fichier leger de « ./orp emporter ». */
+function adopter(zone) {
+  if (!zone || typeof zone.format !== 'string' || !zone.format.startsWith('orpailleur-terrain/')) {
+    throw new Error('Ce fichier n’est pas une zone emportée.');
+  }
+  if (!Array.isArray(zone.troncons) || !zone.troncons.length) throw new Error('Cette zone ne contient aucun tronçon.');
+  if (!zone.troncons.every((t) => Array.isArray(t.pts) && t.pts.length >= 2)) {
+    throw new Error('Un tronçon de cette zone n’a pas de géométrie.');
+  }
+  return {
+    format: zone.format, nom: zone.nom || 'zone',
+    code: typeof zone.code === 'string' ? zone.code : null,
+    seuil: typeof zone.seuil === 'number' ? zone.seuil : null,
+    genere: zone.genere || null,
+    troncons: normaliserTroncons(zone.troncons),
+    charge_le: new Date().toISOString(),
+  };
+}
+
+function lireZone(texte, nomFichier) {
+  const donnees = JSON.parse(texte);
+  return donnees && typeof donnees.format === 'string' ? adopter(donnees) : distiller(donnees, nomFichier);
+}
+
+function appliquerZone(zone) {
   ETAT.zone = zone;
-  const noms = new Set(zone.troncons.map((t) => t.nom));
-  document.getElementById('etat-zone').textContent =
-    zone.troncons.length + ' tronçons';
-  document.getElementById('zone-resume').innerHTML =
-    '<b>' + zone.troncons.length + ' tronçons</b> sur ' + noms.size +
-    ' cours d’eau, en cache sur cet appareil. Recharge un fichier pour la remplacer.';
-  if (!silencieux) afficherMessage('message-zone', 'Zone chargée.', true);
+  ETAT.parId = new Map(zone.troncons.map((t) => [t.id, t]));
+  ETAT.manuelId = null; ETAT.luId = null; ETAT.suiviId = null;
+  recalculer();
   rendre();
+}
+
+async function installerZone(zone) {
+  appliquerZone(zone);
+  const ou = await sauverZone(zone);
+  if (!ou) {
+    afficherMessage('message-zone', 'Zone affichée mais NON conservée : le stockage de ce navigateur ' +
+      'la refuse (trop volumineuse, ou navigation privée). Elle disparaîtra au rechargement.', false);
+  } else {
+    afficherMessage('message-zone', 'Zone « ' + zone.nom + ' » chargée : ' + zone.troncons.length +
+      ' tronçons, conservés hors ligne sur cet appareil.', true);
+  }
+}
+
+async function oublierZone() {
+  await effacerZoneStockee();
+  ETAT.zone = null; ETAT.parId = new Map();
+  ETAT.manuelId = null; ETAT.luId = null; ETAT.suiviId = null;
+  recalculer();
+  rendre();
+  afficherMessage('message-zone', 'Zone retirée. Les relevés sont conservés.', true);
+}
+
+/** Zones publiees a cote de l'application, s'il y en a. Le depot les ignore ;
+ *  ce chemin ne sert qu'a qui heberge l'application pour lui seul. */
+async function chargerIndexPublie() {
+  try {
+    const rep = await fetch('zones/index.json', { cache: 'no-store' });
+    if (!rep.ok) return;
+    const liste = await rep.json();
+    if (!Array.isArray(liste) || !liste.length) return;
+    const select = document.getElementById('zone-choix');
+    select.innerHTML = liste.map((z) =>
+      '<option value="' + echapper(z.fichier) + '">' + echapper(z.nom || z.fichier) +
+      (z.troncons ? ' · ' + z.troncons + ' tronçons' : '') + '</option>').join('');
+    document.getElementById('zone-publiees').hidden = false;
+  } catch (e) { /* hors ligne, ou rien de publie : silence */ }
+}
+
+/* --------------------------------------------------------------- stockage */
+
+/** La zone vit dans IndexedDB : localStorage plafonne vers cinq megaoctets sur
+ *  iPhone, et deux fenetres fusionnees des Gardons en font deja plus de deux.
+ *  Les releves, eux, restent dans localStorage : quelques kilo-octets, lecture
+ *  synchrone, et ils survivent a un echec d'IndexedDB. */
+function ouvrirBase() {
+  return new Promise((resoudre, rejeter) => {
+    if (!('indexedDB' in window)) { rejeter(new Error('IndexedDB indisponible')); return; }
+    let req;
+    try { req = indexedDB.open(BASE_IDB, 1); } catch (e) { rejeter(e); return; }
+    req.onupgradeneeded = () => { req.result.createObjectStore(MAGASIN); };
+    req.onsuccess = () => resoudre(req.result);
+    req.onerror = () => rejeter(req.error || new Error('IndexedDB refusé'));
+    req.onblocked = () => rejeter(new Error('IndexedDB bloqué'));
+  });
+}
+
+function idb(mode, action) {
+  return ouvrirBase().then((base) => new Promise((resoudre, rejeter) => {
+    let req;
+    const tx = base.transaction(MAGASIN, mode);
+    tx.oncomplete = () => { base.close(); resoudre(req ? req.result : undefined); };
+    tx.onerror = () => { base.close(); rejeter(tx.error); };
+    tx.onabort = () => { base.close(); rejeter(tx.error || new Error('transaction annulée')); };
+    req = action(tx.objectStore(MAGASIN));
+  }));
+}
+
+async function sauverZone(zone) {
+  try { await idb('readwrite', (m) => m.put(zone, CLE_ZONE)); return 'indexeddb'; }
+  catch (e) { /* repli */ }
+  return ecrireLocal(CLE_ZONE_LOCALE, zone) ? 'localstorage' : null;
+}
+
+async function lireZoneStockee() {
+  try {
+    const z = await idb('readonly', (m) => m.get(CLE_ZONE));
+    if (z && Array.isArray(z.troncons) && z.troncons.length) return z;
+  } catch (e) { /* repli */ }
+  const z = lireLocal(CLE_ZONE_LOCALE, null);
+  return z && Array.isArray(z.troncons) && z.troncons.length ? z : null;
+}
+
+async function effacerZoneStockee() {
+  try { await idb('readwrite', (m) => m.delete(CLE_ZONE)); } catch (e) { /* rien a effacer */ }
+  try { localStorage.removeItem(CLE_ZONE_LOCALE); } catch (e) { /* idem */ }
 }
 
 /* -------------------------------------------------------------- position */
 
 function demarrerLocalisation() {
   if (!navigator.geolocation) {
-    montrerErreurPosition('Ce navigateur ne sait pas donner de position.');
+    ETAT.erreurGps = 'Ce navigateur ne sait pas donner de position.';
+    rendre();
     return;
   }
-  document.getElementById('position-corps').innerHTML =
-    '<div class="precision">Recherche du signal…</div>';
-  navigator.geolocation.watchPosition(surPosition, surErreurPosition,
+  ETAT.recherche = true; ETAT.erreurGps = null; ETAT.manuelId = null;
+  if (ETAT.surveillance !== null) navigator.geolocation.clearWatch(ETAT.surveillance);
+  ETAT.surveillance = navigator.geolocation.watchPosition(surPosition, surErreurPosition,
     { enableHighAccuracy: true, timeout: 30000, maximumAge: 2000 });
+  recalculer();
+  rendre();
 }
 
 function surPosition(pos) {
-  ETAT.position = {
+  ETAT.gps = {
     lon: pos.coords.longitude, lat: pos.coords.latitude,
     precision: pos.coords.accuracy, horodatage: pos.timestamp,
   };
-  ETAT.troncon = null;
-  if (ETAT.zone) {
-    const trouve = plusProche(ETAT.position.lon, ETAT.position.lat, ETAT.zone.troncons);
-    if (trouve && trouve.distance_m <= RATTACHEMENT_MAX_M) ETAT.troncon = trouve;
-  }
+  ETAT.recherche = false; ETAT.erreurGps = null;
+  recalculer();
   rendre();
 }
 
 function surErreurPosition(err) {
+  ETAT.recherche = false;
   // 1 = PERMISSION_DENIED. Sur une page servie en http depuis le reseau local,
   // le navigateur refuse la geolocalisation sans meme demander : contexte non
   // securise. C'est le piege numero un de cet outil, il merite son message.
-  if (err.code === 1 && !estContexteSur()) {
-    montrerErreurPosition(
-      'Position refusée : cette page est servie en <code>http</code>. ' +
-      'Les navigateurs réservent la géolocalisation aux pages ' +
-      '<code>https</code> (ou à <code>localhost</code>). Voir plus bas ' +
-      'comment publier la page en https.');
-    return;
+  if (err.code === 1 && window.isSecureContext !== true) {
+    ETAT.erreurGps = 'Position refusée : cette page est servie en <code>http</code>. Les navigateurs ' +
+      'réservent la géolocalisation aux pages <code>https</code>. Ouvre l’application depuis son ' +
+      'adresse publiée, ou choisis le tronçon à la main.';
+  } else {
+    const raisons = { 1: 'Autorisation refusée.', 2: 'Position indisponible.',
+                      3: 'Délai dépassé — essaie à ciel ouvert, ou choisis le tronçon à la main.' };
+    ETAT.erreurGps = raisons[err.code] || 'Localisation impossible.';
   }
-  const raisons = { 1: 'Autorisation refusée.', 2: 'Position indisponible.',
-                    3: 'Délai dépassé — essaie à ciel ouvert.' };
-  montrerErreurPosition(raisons[err.code] || 'Localisation impossible.');
+  recalculer();
+  rendre();
 }
 
-function estContexteSur() {
-  return window.isSecureContext === true;
+/** Position choisie a la main : le troncon tient lieu de position. Dans une
+ *  gorge, le GPS ne passe pas ; sur le canape, la veille, il n'a pas de sens. */
+function choisirManuel(t) {
+  ETAT.manuelId = t.id; ETAT.luId = null;
+  if (ETAT.surveillance !== null) { navigator.geolocation.clearWatch(ETAT.surveillance); ETAT.surveillance = null; }
+  ETAT.gps = null; ETAT.recherche = false; ETAT.erreurGps = null;
+  document.getElementById('choix-manuel').hidden = true;
+  recalculer();
+  rendre();
+  document.getElementById('bloc-terrain').scrollIntoView({ block: 'start' });
 }
 
-function montrerErreurPosition(html) {
-  document.getElementById('position-corps').innerHTML =
-    '<div class="avertissement">' + html + '</div>' +
-    '<button class="principal" id="localiser" style="margin-top:12px">Réessayer</button>';
-  document.getElementById('localiser').addEventListener('click', demarrerLocalisation);
+function reprendreGps() {
+  ETAT.manuelId = null; ETAT.luId = null;
+  demarrerLocalisation();
 }
 
-/* ----------------------------------------------------------------- rendu */
+/** Lire un troncon sans y etre : depuis la liste des candidats ou le plan. */
+function lireTroncon(id, depuisCandidat) {
+  const t = ETAT.parId.get(Number(id));
+  if (!t) return;
+  if (depuisCandidat) ETAT.suiviId = t.id;
+  if (!ETAT.gps && ETAT.manuelId === null) { choisirManuel(t); return; }
+  ETAT.luId = (ETAT.troncon && ETAT.troncon.troncon === t) ? null : t.id;
+  recalculer();
+  rendre();
+  document.getElementById('bloc-terrain').scrollIntoView({ block: 'start' });
+}
+
+function revenirAMaPosition() {
+  ETAT.luId = null;
+  recalculer();
+  rendre();
+}
+
+/** Etat derive : position, troncon rattache, troncon lu, candidats. */
+function recalculer() {
+  const z = ETAT.zone;
+  const manuel = z && ETAT.manuelId !== null ? ETAT.parId.get(ETAT.manuelId) : null;
+  if (manuel) {
+    const c = milieu(manuel);
+    ETAT.position = { lon: c[0], lat: c[1], precision: null, mode: 'manuelle' };
+    ETAT.troncon = { troncon: manuel, distance_m: 0 };
+  } else if (ETAT.gps) {
+    ETAT.manuelId = null;
+    ETAT.position = { lon: ETAT.gps.lon, lat: ETAT.gps.lat, precision: ETAT.gps.precision, mode: 'gps' };
+    ETAT.troncon = null;
+    if (z) {
+      const trouve = plusProche(ETAT.position.lon, ETAT.position.lat, z.troncons);
+      if (trouve && trouve.distance_m <= RATTACHEMENT_MAX_M) ETAT.troncon = trouve;
+    }
+  } else {
+    ETAT.manuelId = null;
+    ETAT.position = null; ETAT.troncon = null;
+  }
+  const lu = z && ETAT.luId !== null ? ETAT.parId.get(ETAT.luId) : null;
+  if (!lu) ETAT.luId = null;
+  ETAT.lecture = lu || (ETAT.troncon ? ETAT.troncon.troncon : null);
+  if (z && ETAT.position) {
+    const exclus = [ETAT.lecture, ETAT.troncon ? ETAT.troncon.troncon : null].filter(Boolean);
+    ETAT.candidats = chercherCandidats(ETAT.position, exclus);
+  } else {
+    ETAT.candidats = [];
+  }
+}
+
+/* ------------------------------------------------------------------ rendu */
 
 function rendre() {
-  rendrePosition();
-  rendreCollecte();
-  rendreVerdict();
+  rendreEntete();
+  rendreOu();
+  rendreTerrain();
+  rendreBatee();
+  rendreCandidats();
   rendrePlan();
+  rendreBarre();
   rendreReleves();
+  rendreZone();
 }
 
-function rendrePosition() {
-  const p = ETAT.position;
-  if (!p) return;
-  const mauvaise = p.precision > PRECISION_ACCEPTABLE_M;
-  document.getElementById('position-corps').innerHTML =
-    '<div class="position">' +
-      '<span class="coord">' + p.lat.toFixed(5) + '° N &nbsp; ' +
-        p.lon.toFixed(5) + '° E</span>' +
-      '<span class="precision' + (mauvaise ? ' mauvaise' : '') + '">± ' +
-        Math.round(p.precision) + ' m</span>' +
+function rendreEntete() {
+  const z = ETAT.zone;
+  document.getElementById('etat-zone').innerHTML =
+    (z ? '<b>' + echapper(z.nom) + '</b> · ' + z.troncons.length + ' tronçons' : 'aucune zone') +
+    (navigator.onLine === false ? ' · <span class="hors-ligne">hors ligne</span>' : '');
+}
+
+function boutonsPosition(principalGps) {
+  return '<div class="deux">' +
+    '<button class="' + (principalGps ? 'principal' : '') + '" id="localiser">' +
+      (ETAT.gps || ETAT.recherche ? 'Relancer le GPS' : ETAT.manuelId !== null ? 'Reprendre le GPS' : 'Me localiser') + '</button>' +
+    '<button id="manuel" ' + (ETAT.zone ? '' : 'disabled') + '>Je ne capte pas : choisir le tronçon</button>' +
     '</div>' +
-    (mauvaise
-      ? '<div class="avertissement">Précision insuffisante pour désigner ' +
-        'un banc de graviers. Attends quelques secondes à ciel ouvert : le ' +
-        'relévé reste enregistrable, mais sa précision est ' +
-        'consignée avec lui et pourra le disqualifier plus tard.</div>'
-      : '');
+    (ETAT.zone ? '' : '<p class="vide" style="margin-top:10px">Sans zone chargée (en bas de page), le relevé reste ' +
+      'possible : position et résultat suffisent à faire une vérité de terrain.</p>');
 }
 
-function rendreCollecte() {
-  document.getElementById('bloc-collecte').hidden = !ETAT.position;
-  document.getElementById('enregistrer').disabled = !ETAT.position || !ETAT.resultat;
-}
+function rendreOu() {
+  const corps = document.getElementById('ou-corps');
+  const p = ETAT.position;
+  let html = '';
 
-function rendreVerdict() {
-  const bloc = document.getElementById('bloc-verdict');
-  if (!ETAT.position || !ETAT.zone) { bloc.hidden = true; return; }
-  bloc.hidden = false;
-  const corps = document.getElementById('verdict-corps');
+  if (ETAT.luId !== null && ETAT.lecture) {
+    const m = p ? metrique(p.lat) : null;
+    const d = m ? distanceTroncon(p.lon, p.lat, ETAT.lecture, m) : null;
+    html += '<div class="bandeau"><span>Tu lis <b>' + echapper(ETAT.lecture.nom) + '</b>' +
+      (d !== null ? ', à ' + distance(d) + (m ? ' au ' + capVers(p, milieu(ETAT.lecture), m) : '') : '') +
+      ', sans y être.</span><span class="liens">' +
+      '<button id="revenir">Ma position</button>' +
+      '<button id="my-placer" class="principal">M’y placer</button></span></div>';
+  }
 
-  if (!ETAT.troncon) {
-    corps.innerHTML = '<p class="vide">Aucun tronçon analysé à moins de ' +
-      RATTACHEMENT_MAX_M + ' m. Soit la zone chargée ne couvre pas cet endroit, ' +
-      'soit tu n’es pas au bord de l’eau.</p>';
+  if (!p) {
+    if (ETAT.recherche) html += '<p class="vide" style="margin-bottom:10px">Recherche du signal GPS…</p>';
+    if (ETAT.erreurGps) html += '<div class="avertissement" style="margin:0 0 12px">' + ETAT.erreurGps + '</div>';
+    html += boutonsPosition(true);
+    corps.innerHTML = html;
+    brancherOu();
     return;
   }
 
-  const t = ETAT.troncon.troncon, d = ETAT.troncon.distance_m;
-  const cible = ETAT.zone.seuil !== null && t.score >= ETAT.zone.seuil;
-  const faits = [];
-  if (t.intrados) faits.push(['Rive à prospecter', t.intrados]);
-  if (t.largeur) faits.push(['Largeur du lit', Math.round(t.largeur) + ' m']);
-  if (t.nature) faits.push(['Nature du lit', t.nature]);
-  if (t.acces != null) faits.push(['Voie la plus proche', distance(t.acces)]);
+  if (p.mode === 'gps') {
+    const mauvaise = p.precision > PRECISION_ACCEPTABLE_M;
+    html += '<div class="position"><span class="coord">' + p.lat.toFixed(5) + '° N &nbsp; ' + p.lon.toFixed(5) + '° E</span>' +
+      '<span class="precision' + (mauvaise ? ' mauvaise' : '') + '">± ' + Math.round(p.precision) + ' m</span></div>';
+    if (mauvaise) {
+      html += '<div class="avertissement">Précision insuffisante pour désigner un banc de graviers. Attends ' +
+        'quelques secondes à ciel ouvert : le relevé reste possible, sa précision est consignée avec lui.</div>';
+    }
+  } else {
+    html += '<div class="position"><span class="precision">Position choisie à la main · pas de GPS</span></div>';
+  }
 
-  corps.innerHTML =
-    '<div class="entete-troncon">' +
-      '<div class="note" style="background:' + couleurScore(t.score) + '">' +
-        (t.score != null ? t.score.toFixed(2) : '—') +
-        '<small>' + (cible ? 'cible' : 'score') + '</small></div>' +
-      '<div class="identite"><strong>' + echapper(t.nom) + '</strong>' +
-        '<span class="loin">à ' + distance(d) + ' de toi</span></div>' +
-    '</div>' +
-    (t.stagnant
-      ? '<p class="danger" style="margin:12px 0 0">Lit stagnant' +
-        (t.nature ? ' (' + echapper(t.nature) + ')' : '') +
-        ' : les fines recouvrent le fond, l’or est hors d’atteinte.</p>' : '') +
-    '<div class="facteurs">' +
-      '<div class="facteur"><b>' + fmt(t.piegeage) + '</b><span>piégeage — où sur la rivière</span></div>' +
-      '<div class="facteur"><b>' + fmt(t.disponibilite) + '</b><span>disponibilité — quelle rivière</span></div>' +
-    '</div>' +
-    (faits.length ? '<ul class="faits">' + faits.map((f) =>
-      '<li><span>' + f[0] + '</span><b>' + echapper(String(f[1])) + '</b></li>').join('') + '</ul>' : '') +
-    (t.explication.length ? '<div class="criteres">' + t.explication.map((c) => {
-      const part = Math.max(0, Math.min(1, (c.c || 0) / 0.2));
-      return '<div class="critere"><div class="libelle"><span>' + echapper(c.l) +
-             '</span><b>' + (c.c != null ? c.c.toFixed(3) : '') + '</b></div>' +
-             '<div class="jauge"><i style="width:' + (part * 100).toFixed(0) + '%"></i></div></div>';
-    }).join('') + '</div>' : '') +
-    '<p class="reserve">Ce score classe le tronçon parmi ceux de sa ' +
-    'fenêtre. À cette échelle, sur 31 cours d’eau, le modèle n’a pas fait ' +
-    'mieux qu’une <b>seule</b> variable — la pente locale — dont il est ' +
-    'statistiquement indiscernable. Ce qui est établi, c’est qu’il écarte ' +
-    'les régions stériles : l’Eure crayeuse plafonne à 0,20. Prends donc ce ' +
-    'chiffre comme une hypothèse, et non comme une prédiction — tes relevés ' +
-    'sont ce qui permettra un jour de la vérifier.</p>';
+  if (!ETAT.zone) {
+    html += '<p class="vide" style="margin-top:12px">Aucune zone chargée : rien à lire ici, mais le relevé compte.</p>' +
+      boutonsPosition(false);
+  } else if (!ETAT.lecture) {
+    html += '<div class="avertissement">Aucun tronçon analysé à moins de ' + RATTACHEMENT_MAX_M + ' m. Soit la zone ' +
+      'ne couvre pas cet endroit, soit tu n’es pas au bord de l’eau. Tu peux désigner le tronçon à la main.</div>' +
+      boutonsPosition(false);
+  } else {
+    const t = ETAT.lecture;
+    const dist = ETAT.luId === null && ETAT.troncon ? ETAT.troncon.distance_m : null;
+    const r = rangs(t, p);
+    html += '<div class="identite"><strong>' + echapper(t.nom) + '</strong>' +
+      (p.mode === 'gps' && dist !== null ? '<span class="loin">tronçon à ' + distance(dist) + ' de toi</span>' : '') +
+      (p.mode === 'manuelle' ? '<span class="loin">tronçon choisi à la main' +
+        (typeof t.altitude === 'number' ? ' · ' + Math.round(t.altitude) + ' m d’altitude' : '') + '</span>' : '') +
+      '</div>' +
+      '<p class="rang"><b>' + ordinal(r.riviere.k) + '</b> sur ' + r.riviere.n + ' tronçon' + (r.riviere.n > 1 ? 's' : '') +
+      ' ' + echapper(deNom(t.nom)) + ' chargé' + (r.riviere.n > 1 ? 's' : '') +
+      (r.proche ? ' · <b>' + ordinal(r.proche.k) + '</b> sur ' + r.proche.n + ' à moins de 2 km' : '') +
+      '<small>classement par le modèle, qui à cette échelle ne fait pas mieux que la pente seule</small></p>' +
+      '<ul class="faits">' + faits(t).map((f) =>
+        '<li><span>' + f[0] + '</span><b>' + echapper(String(f[1])) + '</b></li>').join('') + '</ul>' +
+      '<details><summary>Détails du modèle</summary>' +
+        '<div class="facteurs">' +
+          '<div class="facteur"><b>' + fmt(t.score) + '</b><span>score' +
+            (ETAT.zone.seuil !== null && typeof t.score === 'number' ? (t.score >= ETAT.zone.seuil ? ' · cible' : ' · sous le seuil ' + fmt(ETAT.zone.seuil)) : '') + '</span></div>' +
+          '<div class="facteur"><b>' + fmt(t.piegeage) + '</b><span>piégeage — où</span></div>' +
+          '<div class="facteur"><b>' + fmt(t.disponibilite) + '</b><span>disponibilité — quelle rivière</span></div>' +
+        '</div>' +
+        '<p class="reserve">Ce score classe le tronçon parmi ceux de sa fenêtre. Sur 31 cours d’eau, à cette ' +
+        'échelle, le modèle n’a pas fait mieux que la seule pente locale, dont il est statistiquement ' +
+        'indiscernable. Ce qui est établi, c’est qu’il écarte les régions stériles : l’Eure crayeuse plafonne à ' +
+        '0,20. Les déductions ci-dessous sont ce que chaque critère encode ; tes relevés sont ce qui permettra ' +
+        'de les départager.' + (ETAT.zone.code ? ' Code <code>' + echapper(ETAT.zone.code) + '</code>.' : '') + '</p>' +
+      '</details>' +
+      boutonsPosition(false);
+  }
+  corps.innerHTML = html;
+  brancherOu();
 }
 
-function fmt(v) { return v == null ? '—' : Number(v).toFixed(2); }
-
-function echapper(s) {
-  return String(s).replace(/[&<>"']/g, (c) =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function brancherOu() {
+  const loc = document.getElementById('localiser');
+  if (loc) loc.addEventListener('click', demarrerLocalisation);
+  const man = document.getElementById('manuel');
+  if (man) man.addEventListener('click', ouvrirChoixManuel);
+  const rev = document.getElementById('revenir');
+  if (rev) rev.addEventListener('click', revenirAMaPosition);
+  const placer = document.getElementById('my-placer');
+  if (placer) placer.addEventListener('click', () => { if (ETAT.lecture) choisirManuel(ETAT.lecture); });
 }
 
-/* ------------------------------------------------------------- mini-plan */
+function ouvrirChoixManuel() {
+  if (!ETAT.zone) return;
+  const comptes = new Map();
+  for (const t of ETAT.zone.troncons) comptes.set(t.nom, (comptes.get(t.nom) || 0) + 1);
+  const noms = [...comptes.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'fr'));
+  const riviere = document.getElementById('choix-riviere');
+  const courant = ETAT.lecture ? ETAT.lecture.nom : noms[0][0];
+  riviere.innerHTML = noms.map(([nom, n]) =>
+    '<option value="' + echapper(nom) + '"' + (nom === courant ? ' selected' : '') + '>' +
+    echapper(nom) + ' · ' + n + ' tronçon' + (n > 1 ? 's' : '') + '</option>').join('');
+  remplirChoixTroncons();
+  document.getElementById('choix-manuel').hidden = false;
+  document.getElementById('choix-manuel').scrollIntoView({ block: 'nearest' });
+}
 
-/** Plan SVG des environs, dessine a partir des seules donnees en memoire.
- *  Pas de tuiles : elles exigeraient un reseau qu'on n'a pas, et un fond
- *  raster se lit mal en plein soleil. Des lignes epaisses colorees par le
- *  score, un point pour soi, le nord en haut. */
+function remplirChoixTroncons() {
+  const nom = document.getElementById('choix-riviere').value;
+  const memes = ETAT.zone.troncons.filter((t) => t.nom === nom);
+  const note = (x) => (typeof x.score === 'number' ? x.score : -1);
+  // De l'amont vers l'aval : l'altitude decroit. Sans altitude, en fin de liste.
+  const tries = memes.slice().sort((a, b) => {
+    const za = typeof a.altitude === 'number' ? a.altitude : -Infinity;
+    const zb = typeof b.altitude === 'number' ? b.altitude : -Infinity;
+    return zb - za || a.id - b.id;
+  });
+  const select = document.getElementById('choix-troncon');
+  select.innerHTML = tries.map((t) => {
+    const k = 1 + memes.filter((x) => note(x) > note(t)).length;
+    const morceaux = [];
+    if (typeof t.altitude === 'number') morceaux.push('alt. ' + Math.round(t.altitude) + ' m');
+    if (typeof t.pente === 'number') morceaux.push(pct(t.pente));
+    morceaux.push(ordinalTexte(k) + '/' + memes.length);
+    if (typeof t.acces === 'number') morceaux.push('accès ' + distance(t.acces));
+    if (t.stagnant) morceaux.push('stagnant');
+    return '<option value="' + t.id + '"' + (ETAT.lecture === t ? ' selected' : '') + '>' +
+      echapper(morceaux.join(' · ')) + '</option>';
+  }).join('');
+}
+
+function rendreTerrain() {
+  const bloc = document.getElementById('bloc-terrain');
+  const t = ETAT.lecture;
+  if (!t) { bloc.hidden = true; return; }
+  bloc.hidden = false;
+  const liste = deduire(t);
+  document.getElementById('terrain-corps').innerHTML = liste.length
+    ? liste.map((d) => {
+        const [texte, classe] = ETIQUETTES[d.fiabilite];
+        return '<div class="deduction' + (d.rouge ? ' rouge' : '') + '" data-cle="' + d.cle + '">' +
+          '<div class="constat">' + echapper(d.constat) + '</div>' +
+          '<div class="consequence">' + echapper(d.consequence) + '</div>' +
+          '<div class="geste"><b>Geste</b> · ' + echapper(d.geste) + '</div>' +
+          '<span class="etiquette ' + classe + '">' + texte + '</span>' +
+          '</div>';
+      }).join('')
+    : '<p class="vide">Rien de mesurable sur ce tronçon : ni pente, ni largeur, ni critère calculé. ' +
+      'Lis le terrain avec la check-list ci-dessous.</p>';
+}
+
+function rendreBatee() {
+  const bloc = document.getElementById('bloc-batee');
+  const t = ETAT.lecture;
+  if (!t) { bloc.hidden = true; return; }
+  bloc.hidden = false;
+  const liste = deduire(t);
+  const rouge = liste.find((d) => d.rouge);
+  const geste = liste.find((d) => !d.rouge && d.fiabilite !== 'contexte' && (d.force >= 0.3 || d.cle === 'pente'));
+  document.getElementById('batee-ici').innerHTML = rouge
+    ? '<p class="ici"><b>Ici :</b> ' + echapper(rouge.geste) + '</p>'
+    : geste
+      ? '<p class="ici"><b>Ici, d’abord :</b> ' + echapper(geste.geste) + '</p>'
+      : '<p class="ici"><b>Ici :</b> aucun piège désigné par le modèle. La check-list décide.</p>';
+}
+
+function rendreCandidats() {
+  const bloc = document.getElementById('bloc-candidats');
+  if (!ETAT.zone || !ETAT.position) { bloc.hidden = true; return; }
+  bloc.hidden = false;
+  const corps = document.getElementById('candidats-corps');
+  if (!ETAT.candidats.length) {
+    corps.innerHTML = '<p class="vide">Aucun autre tronçon analysé à moins de 2 km' +
+      (ETAT.lecture ? '' : ' de cette position') + '.</p>';
+    return;
+  }
+  corps.innerHTML = '<div class="candidats">' + ETAT.candidats.map((c) => {
+    const t = c.troncon;
+    const r = rangs(t, null);
+    return '<button class="candidat' + (ETAT.luId === t.id ? ' lu' : '') + '" data-id="' + t.id + '">' +
+      '<span class="num">' + c.numero + '</span><span class="corps">' +
+      '<span class="nom">' + echapper(t.nom) + ' <span style="font-weight:400;color:var(--doux)">· ' +
+        ordinalTexte(r.riviere.k) + '/' + r.riviere.n + '</span></span>' +
+      '<span class="ou">' + distance(c.distance_m) + (c.cap ? ' au ' + c.cap : '') + (c.sens ? ' · en ' + c.sens : '') + '</span>' +
+      '<span class="pourquoi">' + echapper(raisons(t) || 'pente ' + (typeof t.pente === 'number' ? pct(t.pente) : 'inconnue')) + '</span>' +
+      '</span></button>';
+  }).join('') + '</div>';
+  corps.querySelectorAll('.candidat').forEach((b) => b.addEventListener('click', () => lireTroncon(b.dataset.id, true)));
+}
+
+/** Plan SVG des environs, dessine a partir des seules donnees en memoire : pas
+ *  de tuiles, qui exigeraient un reseau qu'on n'a pas et se lisent mal au
+ *  soleil. Chaque troncon est touchable : un trait invisible et large double
+ *  le trait visible. */
 function rendrePlan() {
   const bloc = document.getElementById('bloc-plan');
-  if (!ETAT.position || !ETAT.zone) { bloc.hidden = true; return; }
+  if (!ETAT.zone || !ETAT.position) { bloc.hidden = true; return; }
+  bloc.hidden = false;
+  bloc.querySelectorAll('.echelles button').forEach((b) =>
+    b.classList.toggle('actif', Number(b.dataset.rayon) === ETAT.rayonPlan));
 
-  const RAYON_M = 500, COTE = 300;
+  const RAYON_M = ETAT.rayonPlan, COTE = 300;
   const { lon, lat } = ETAT.position;
   const { mx, my } = metrique(lat);
   const echelle = (COTE / 2) / RAYON_M;
-  const projeter = (c) => [
-    COTE / 2 + (c[0] - lon) * mx * echelle,
-    COTE / 2 - (c[1] - lat) * my * echelle,          // y vers le bas en SVG
-  ];
+  const projeter = (c) => [COTE / 2 + (c[0] - lon) * mx * echelle, COTE / 2 - (c[1] - lat) * my * echelle];
+  const dansLeCadre = (proj) => proj.some((p) => p[0] > -40 && p[0] < COTE + 40 && p[1] > -40 && p[1] < COTE + 40);
+  const chemin = (proj) => proj.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
 
-  const traces = [];
+  const traces = [], cibles = [], dessus = [];
+  const numeros = new Map(ETAT.candidats.map((c) => [c.troncon.id, c.numero]));
   for (const t of ETAT.zone.troncons) {
     const proj = t.pts.map(projeter);
-    if (!proj.some((p) => p[0] > -40 && p[0] < COTE + 40 && p[1] > -40 && p[1] < COTE + 40)) continue;
-    traces.push('<polyline points="' + proj.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') +
-      '" fill="none" stroke="' + couleurScore(t.score) + '" stroke-width="' +
-      (2.5 + (t.score || 0) * 5).toFixed(1) + '" stroke-linecap="round" stroke-linejoin="round" />');
+    if (!dansLeCadre(proj)) continue;
+    const pts = chemin(proj);
+    const lu = t === ETAT.lecture;
+    traces.push('<polyline points="' + pts + '" fill="none" stroke="' + (t.stagnant ? '#9aa0a6' : couleurScore(t.score)) +
+      '" stroke-width="' + (RAYON_M > 1000 ? 2.2 : 3 + (t.score || 0) * 5).toFixed(1) +
+      '" stroke-linecap="round" stroke-linejoin="round"' + (t.stagnant ? ' stroke-dasharray="4 4"' : '') + '/>');
+    if (lu) {
+      dessus.push('<polyline points="' + pts + '" fill="none" stroke="#14171c" stroke-width="' +
+        (RAYON_M > 1000 ? 7 : 11) + '" stroke-opacity="0.9" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<polyline points="' + pts + '" fill="none" stroke="' + couleurScore(t.score) + '" stroke-width="' +
+        (RAYON_M > 1000 ? 3 : 5) + '" stroke-linecap="round" stroke-linejoin="round"/>');
+    }
+    const n = numeros.get(t.id);
+    if (n) {
+      const c = projeter(milieu(t));
+      dessus.push('<circle cx="' + c[0].toFixed(1) + '" cy="' + c[1].toFixed(1) + '" r="11" fill="#14171c" stroke="#fff" stroke-width="2"/>' +
+        '<text x="' + c[0].toFixed(1) + '" y="' + (c[1] + 4.2).toFixed(1) + '" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">' + n + '</text>');
+    }
+    cibles.push('<polyline class="cible" data-id="' + t.id + '" points="' + pts + '" fill="none" stroke="transparent" ' +
+      'stroke-width="24" pointer-events="stroke" stroke-linecap="round" stroke-linejoin="round"/>');
   }
 
-  bloc.hidden = false;
+  const barre = RAYON_M > 1000 ? 500 : 200;
+  const moi = ETAT.position.mode === 'gps'
+    ? '<circle cx="150" cy="150" r="' + Math.max(9, Math.min(60, (ETAT.position.precision || 0) * echelle)).toFixed(1) +
+      '" fill="#14171c" fill-opacity="0.08" stroke="#14171c" stroke-width="1.5" stroke-opacity="0.35"/>' +
+      '<circle cx="150" cy="150" r="5" fill="#14171c"/>'
+    : '<circle cx="150" cy="150" r="7" fill="none" stroke="#14171c" stroke-width="2.5" stroke-dasharray="3 3"/>';
+
   document.getElementById('plan-corps').innerHTML = traces.length
-    ? '<svg class="plan" viewBox="0 0 ' + COTE + ' ' + COTE + '" role="img" ' +
-      'aria-label="Plan des tronçons autour de la position">' +
-        traces.join('') +
-        '<circle cx="150" cy="150" r="9" fill="none" stroke="#14171c" stroke-width="2" opacity="0.35"/>' +
-        '<circle cx="150" cy="150" r="4.5" fill="#14171c"/>' +
-        '<line x1="14" y1="288" x2="' + (14 + 200 * echelle).toFixed(0) + '" y2="288" ' +
-          'stroke="#14171c" stroke-width="2.5"/>' +
-        '<text x="14" y="281" font-size="11" fill="#14171c">200 m</text>' +
+    ? '<svg class="plan" viewBox="0 0 ' + COTE + ' ' + COTE + '" role="img" aria-label="Plan des tronçons autour de la position">' +
+        traces.join('') + dessus.join('') + moi +
+        '<line x1="14" y1="288" x2="' + (14 + barre * echelle).toFixed(0) + '" y2="288" stroke="#14171c" stroke-width="2.5"/>' +
+        '<text x="14" y="281" font-size="11" fill="#14171c">' + barre + ' m</text>' +
         '<text x="286" y="20" font-size="12" fill="#14171c" text-anchor="end">N ↑</text>' +
+        cibles.join('') +
       '</svg>' +
-      '<p class="legende-plan">Épaisseur et couleur : score du modèle. ' +
-      'Rayon affiché : 500 m.</p>'
-    : '<p class="vide">Aucun tronçon de la zone dans un rayon de 500 m.</p>';
+      '<p class="legende-plan">Couleur : rang du modèle · pointillé : lit stagnant · numéros : candidats. ' +
+      'Touche un tronçon pour le lire.</p>'
+    : '<p class="vide">Aucun tronçon de la zone dans un rayon de ' + distance(RAYON_M) + '.</p>';
+}
+
+function rendreBarre() {
+  const p = ETAT.position;
+  const contexte = document.getElementById('barre-contexte');
+  document.querySelectorAll('#barre .resultats button').forEach((b) => {
+    b.disabled = !p;
+    b.classList.toggle('choisi', ETAT.resultat === b.dataset.r);
+  });
+  if (!p) { contexte.textContent = 'Position inconnue : localise-toi ou choisis un tronçon pour noter'; return; }
+  const t = ETAT.troncon ? ETAT.troncon.troncon : null;
+  contexte.innerHTML = 'Noter ici · ' + (t
+    ? '<b>' + echapper(t.nom) + '</b>' + (p.mode === 'gps' ? ' à ' + distance(ETAT.troncon.distance_m) : ' (à la main)')
+    : (ETAT.zone ? 'hors des tronçons analysés' : 'sans zone') + (p.mode === 'gps' ? ' · ± ' + Math.round(p.precision) + ' m' : ''));
+}
+
+function rendreZone() {
+  const z = ETAT.zone;
+  document.getElementById('zone-oublier').hidden = !z;
+  document.getElementById('zone-resume').innerHTML = z
+    ? '<b>' + echapper(z.nom) + '</b> : ' + z.troncons.length + ' tronçons sur ' +
+      new Set(z.troncons.map((t) => t.nom)).size + ' cours d’eau, conservés hors ligne sur cet appareil' +
+      (z.genere ? ' · analyse emportée le ' + echapper(String(z.genere).slice(0, 10)) : '') +
+      '. Charge un autre fichier pour la remplacer.'
+    : 'Aucune zone. La veille, sur l’ordinateur : <code>./orp emporter --entree analyse.geojson --nom "Gardons"</code>, ' +
+      'puis envoie le fichier <code>.json</code> au téléphone (AirDrop → Fichiers) et charge-le ici. Il reste en cache, hors ligne.';
 }
 
 /* --------------------------------------------------------------- releves */
+
+function ouvrirTiroir(resultat) {
+  if (!ETAT.position) return;
+  ETAT.resultat = resultat;
+  const t = ETAT.troncon ? ETAT.troncon.troncon : null;
+  document.getElementById('tiroir-ou').innerHTML = t
+    ? 'Relevé rattaché à <b>' + echapper(t.nom) + '</b>' +
+      (ETAT.position.mode === 'gps' ? ', tronçon à ' + distance(ETAT.troncon.distance_m) + ' de toi' : ', tronçon choisi à la main')
+    : 'Relevé sans tronçon rattaché' + (ETAT.position.mode === 'gps' ? ' · position ± ' + Math.round(ETAT.position.precision) + ' m' : '');
+  const v = document.getElementById('tiroir-verdict');
+  v.textContent = resultat === 'rien' ? 'rien' : resultat === 'paillettes' ? 'paillettes' : 'bon';
+  v.className = 'verdict-tiroir ' + resultat;
+  document.getElementById('voile').hidden = false;
+  document.getElementById('tiroir').hidden = false;
+  rendreBarre();
+}
+
+function fermerTiroir() {
+  ETAT.resultat = null;
+  document.getElementById('voile').hidden = true;
+  document.getElementById('tiroir').hidden = true;
+  rendreBarre();
+}
 
 function enregistrer() {
   const p = ETAT.position;
   if (!p || !ETAT.resultat) return;
   const t = ETAT.troncon ? ETAT.troncon.troncon : null;
   const batees = parseInt(document.getElementById('batees').value, 10);
+  const r = t && ETAT.zone ? rangs(t, null) : null;
 
   ETAT.releves.unshift({
     date: new Date().toISOString(),
     lon: Number(p.lon.toFixed(6)), lat: Number(p.lat.toFixed(6)),
-    precision_m: Math.round(p.precision),
+    precision_m: p.mode === 'gps' ? Math.round(p.precision) : null,
+    position: p.mode,
     resultat: ETAT.resultat,
     batees: Number.isFinite(batees) ? batees : null,
     piege: document.getElementById('piege').value || null,
@@ -635,33 +1473,35 @@ function enregistrer() {
     // ce jour-la, non a ce que le modele dirait apres coup.
     troncon_id: t ? t.id : null,
     troncon_nom: t ? t.nom : null,
-    distance_troncon_m: ETAT.troncon ? Math.round(ETAT.troncon.distance_m) : null,
+    distance_troncon_m: t && p.mode === 'gps' ? Math.round(ETAT.troncon.distance_m) : (t ? 0 : null),
+    rang_riviere: r ? r.riviere.k : null,
+    n_riviere: r ? r.riviere.n : null,
+    candidat: t && ETAT.suiviId !== null && ETAT.suiviId === t.id ? t.id : null,
     score: t ? t.score : null,
     piegeage: t ? t.piegeage : null,
     disponibilite: t ? t.disponibilite : null,
     code_modele: ETAT.zone ? ETAT.zone.code : null,
+    zone: ETAT.zone ? ETAT.zone.nom : null,
   });
 
-  if (!ecrire(CLE_RELEVES, ETAT.releves)) {
+  if (!ecrireLocal(CLE_RELEVES, ETAT.releves)) {
     ETAT.releves.shift();
     afficherMessage('message-collecte',
-      'Enregistrement impossible : stockage local saturé ou désactivé. ' +
-      'Exporte tes relévés avant de continuer.', false);
+      'Enregistrement impossible : stockage local saturé ou désactivé. Exporte tes relevés avant de continuer.', false);
     return;
   }
 
-  ETAT.resultat = null;
-  document.querySelectorAll('.resultats button').forEach((b) => b.classList.remove('choisi'));
   document.getElementById('batees').value = '';
   document.getElementById('piege').value = '';
   document.getElementById('note').value = '';
-  afficherMessage('message-collecte', 'Relévé enregistré.', true);
-  rendre();
+  fermerTiroir();
+  rendreReleves();
+  afficherMessage('message-releves', 'Relevé enregistré.', true);
 }
 
-const COLONNES = ['date', 'lat', 'lon', 'precision_m', 'resultat', 'batees', 'piege',
-                  'troncon_nom', 'troncon_id', 'distance_troncon_m', 'score',
-                  'piegeage', 'disponibilite', 'code_modele', 'note'];
+const COLONNES = ['date', 'lat', 'lon', 'precision_m', 'position', 'resultat', 'batees', 'piege',
+                  'troncon_nom', 'troncon_id', 'distance_troncon_m', 'rang_riviere', 'n_riviere',
+                  'candidat', 'score', 'piegeage', 'disponibilite', 'code_modele', 'zone', 'note'];
 
 function versCsv() {
   const cellule = (v) => {
@@ -685,66 +1525,77 @@ function rendreReleves() {
   document.getElementById('liste-releves').innerHTML = compte
     ? ETAT.releves.slice(0, 12).map((r) =>
         '<div class="releve"><span class="pastille ' + r.resultat + '"></span><div>' +
-        '<b>' + (r.resultat === 'rien' ? 'rien' : r.resultat) + '</b>' +
+        '<b>' + r.resultat + '</b>' +
         (r.troncon_nom ? ' · ' + echapper(r.troncon_nom) : '') +
-        (r.score != null ? ' · score ' + r.score.toFixed(2) : '') +
+        (r.rang_riviere ? ' · ' + ordinalTexte(r.rang_riviere) + '/' + r.n_riviere : '') +
         '<div class="quand">' + new Date(r.date).toLocaleString('fr-FR') +
-        ' · ±' + r.precision_m + ' m' +
-        (r.batees ? ' · ' + r.batees + ' bâtées' : '') + '</div>' +
+        (r.position === 'manuelle' ? ' · position à la main' : r.precision_m != null ? ' · ±' + r.precision_m + ' m' : '') +
+        (r.batees ? ' · ' + r.batees + ' bâtée' + (r.batees > 1 ? 's' : '') : '') + '</div>' +
         '</div></div>').join('')
-      + (compte > 12 ? '<p class="vide" style="margin:12px 0 0">… et ' + (compte - 12) +
-         ' de plus, tous dans l’export.</p>' : '')
-    : '<p class="vide">Rien encore. Un « rien » vaut autant qu’une ' +
-      'trouvaille : sans négatifs sur la même rivière, aucune ' +
-      'validation du piégeage n’est possible.</p>';
+      + (compte > 12 ? '<p class="vide" style="margin:12px 0 0">… et ' + (compte - 12) + ' de plus, tous dans l’export.</p>' : '')
+    : '<p class="vide">Rien encore. Un « rien » vaut autant qu’une trouvaille : sans négatifs sur la même ' +
+      'rivière, aucune validation du piégeage n’est possible.</p>';
 }
 
 /* ------------------------------------------------------------- demarrage */
 
-document.getElementById('localiser').addEventListener('click', demarrerLocalisation);
-
-document.querySelectorAll('.resultats button').forEach((b) => {
-  b.addEventListener('click', () => {
-    ETAT.resultat = ETAT.resultat === b.dataset.r ? null : b.dataset.r;
-    document.querySelectorAll('.resultats button').forEach((autre) =>
-      autre.classList.toggle('choisi', autre.dataset.r === ETAT.resultat));
-    rendreCollecte();
-  });
+document.getElementById('choix-riviere').addEventListener('change', remplirChoixTroncons);
+document.getElementById('choix-valider').addEventListener('click', () => {
+  const t = ETAT.parId.get(Number(document.getElementById('choix-troncon').value));
+  if (t) choisirManuel(t);
+});
+document.getElementById('choix-annuler').addEventListener('click', () => {
+  document.getElementById('choix-manuel').hidden = true;
 });
 
+document.getElementById('plan-corps').addEventListener('click', (ev) => {
+  const cible = ev.target.closest('.cible');
+  if (cible) lireTroncon(cible.dataset.id, false);
+});
+document.querySelectorAll('.echelles button').forEach((b) => b.addEventListener('click', () => {
+  ETAT.rayonPlan = Number(b.dataset.rayon);
+  rendrePlan();
+}));
+
+document.querySelectorAll('#barre .resultats button').forEach((b) =>
+  b.addEventListener('click', () => ouvrirTiroir(b.dataset.r)));
 document.getElementById('enregistrer').addEventListener('click', enregistrer);
+document.getElementById('annuler').addEventListener('click', fermerTiroir);
+document.getElementById('voile').addEventListener('click', fermerTiroir);
 
 document.getElementById('fichier').addEventListener('change', (ev) => {
   const fichier = ev.target.files && ev.target.files[0];
   if (!fichier) return;
   const lecteur = new FileReader();
   lecteur.onload = () => {
-    try {
-      const zone = distiller(JSON.parse(lecteur.result));
-      if (!ecrire(CLE_ZONE, zone)) {
-        afficherMessage('message-zone', 'Zone affichée mais NON mise en cache ' +
-          '(trop volumineuse) : elle disparaîtra au rechargement.', false);
-        appliquerZone(zone, true);
-        return;
-      }
-      appliquerZone(zone, false);
-    } catch (e) {
-      afficherMessage('message-zone', 'Fichier illisible : ' + e.message, false);
-    }
+    try { installerZone(lireZone(lecteur.result, fichier.name)); }
+    catch (e) { afficherMessage('message-zone', 'Fichier illisible : ' + e.message, false); }
   };
   lecteur.onerror = () => afficherMessage('message-zone', 'Lecture du fichier impossible.', false);
   lecteur.readAsText(fichier);
 });
 
-document.getElementById('copier').addEventListener('click', async () => {
-  const csv = versCsv();
+document.getElementById('zone-charger').addEventListener('click', async () => {
+  const fichier = document.getElementById('zone-choix').value;
+  if (!fichier) return;
   try {
-    await navigator.clipboard.writeText(csv);
-    afficherMessage('message-releves', ETAT.releves.length + ' relévé(s) copié(s).', true);
+    const rep = await fetch('zones/' + fichier, { cache: 'no-store' });
+    if (!rep.ok) throw new Error('réponse ' + rep.status);
+    installerZone(lireZone(await rep.text(), fichier));
+  } catch (e) {
+    afficherMessage('message-zone', 'Zone publiée illisible : ' + e.message, false);
+  }
+});
+
+document.getElementById('zone-oublier').addEventListener('click', oublierZone);
+
+document.getElementById('copier').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(versCsv());
+    afficherMessage('message-releves', ETAT.releves.length + ' relevé(s) copié(s).', true);
   } catch (e) {
     // Le presse-papier exige lui aussi un contexte sur, et un geste utilisateur.
-    afficherMessage('message-releves',
-      'Copie refusée par le navigateur. Utilise plutôt Télécharger.', false);
+    afficherMessage('message-releves', 'Copie refusée par le navigateur. Utilise plutôt Télécharger.', false);
   }
 });
 
@@ -760,14 +1611,21 @@ document.getElementById('telecharger').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
-ETAT.releves = lire(CLE_RELEVES, []);
-const zoneEnCache = lire(CLE_ZONE, null);
-if (zoneEnCache && Array.isArray(zoneEnCache.troncons)) appliquerZone(zoneEnCache, true);
-rendre();
+window.addEventListener('online', rendreEntete);
+window.addEventListener('offline', rendreEntete);
 
-if ('serviceWorker' in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register('sw.js').catch(() => { /* hors ligne inactif, pas bloquant */ });
-}
+(async function demarrer() {
+  try { localStorage.removeItem(CLE_ZONE_ANCIENNE); } catch (e) { /* rien */ }
+  ETAT.releves = lireLocal(CLE_RELEVES, []);
+  recalculer();
+  rendre();
+  const zone = await lireZoneStockee();
+  if (zone) appliquerZone(zone);
+  chargerIndexPublie();
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* hors ligne inactif, pas bloquant */ });
+  }
+})();
 </script>
 </body>
 </html>

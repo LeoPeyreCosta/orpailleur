@@ -1,15 +1,19 @@
-/* Mise en cache du carnet de terrain, pour qu'il s'ouvre sans reseau.
+/* Mise en cache de l'application de terrain, pour qu'elle s'ouvre sans reseau.
  *
  * La page est un fichier unique, sans dependance : le cache se resume donc a
  * deux entrees. Strategie reseau d'abord, cache en secours -- une mise a jour
  * arrive des qu'il y a du signal, et l'absence de signal n'empeche rien.
  *
- * Les donnees (zone analysee, releves) ne passent pas par ici : elles vivent
- * dans le stockage local de la page, qui n'a jamais besoin du reseau.
+ * Les donnees (zone emportee, releves) ne passent pas par ici : elles vivent
+ * dans IndexedDB et le stockage local de la page, qui n'ont jamais besoin du
+ * reseau. Les zones publiees a cote de l'application (zones/), s'il y en a,
+ * sont mises en cache a la premiere lecture comme le reste.
+ *
+ * Le nom du cache change a chaque refonte : l'activation efface l'ancien.
  */
 'use strict';
 
-const CACHE = 'orpailleur-terrain-v1';
+const CACHE = 'orpailleur-terrain-v2';
 const ESSENTIELS = ['./', './index.html'];
 
 self.addEventListener('install', (ev) => {
@@ -29,8 +33,10 @@ self.addEventListener('fetch', (ev) => {
   ev.respondWith(
     fetch(ev.request)
       .then((reponse) => {
-        const copie = reponse.clone();
-        caches.open(CACHE).then((c) => c.put(ev.request, copie)).catch(() => {});
+        if (reponse.ok) {
+          const copie = reponse.clone();
+          caches.open(CACHE).then((c) => c.put(ev.request, copie)).catch(() => {});
+        }
         return reponse;
       })
       .catch(() => caches.match(ev.request).then((r) => r || caches.match('./index.html'))));
