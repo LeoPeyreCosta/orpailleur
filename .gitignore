@@ -41,6 +41,12 @@ data/cache/
 # Cache de geocodage des temoins : reconstruit a la demande par l'API Adresse.
 config/.temoins_geocodes.json
 
+# Zones emportees sur le telephone (« ./orp emporter »). Ce sont les coins de
+# prospection de l'utilisateur, et l'application de terrain est publiee sur un
+# site public (GitHub Pages) : seule l'application part, jamais les zones. Le
+# fichier passe par AirDrop, pas par le depot.
+front/terrain/zones/*.json
+
 # Caches d'outils
 .pytest_cache/
 
