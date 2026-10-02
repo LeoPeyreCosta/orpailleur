@@ -1,0 +1,49 @@
+# Publie l'application de terrain sur GitHub Pages, en https : la
+# geolocalisation d'un telephone l'exige.
+#
+# Seul le dossier front/terrain/ part. Le site est public ; les zones emportees
+# (front/terrain/zones/, ignore par git) et les releves (dans le telephone)
+# n'y transitent jamais.
+#
+# Si le premier passage echoue sur « configure-pages » : Reglages du depot ->
+# Pages -> Source : « GitHub Actions », puis relancer ce workflow. Un depot
+# prive n'a droit a Pages qu'avec un compte GitHub Pro (ou en passant le depot
+# en public) : voir le README, section « Emporter ».
+name: Publier l'application de terrain
+
+on:
+  push:
+    branches: [master, claude/friendly-archimedes-j8cr1w]
+    paths:
+      - 'front/terrain/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Activer Pages (source GitHub Actions)
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Empaqueter front/terrain
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: front/terrain
+      - name: Deployer
+        id: deploiement
+        uses: actions/deploy-pages@v4
