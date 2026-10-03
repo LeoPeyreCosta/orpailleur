@@ -670,7 +670,9 @@ function deduire(t) {
 
   if (num(s.confluence) !== null && s.confluence > 0.15) {
     d.push({ cle: 'confluence', force: s.confluence, fiabilite: 'verifier', titre: 'aval de confluence',
-      constat: 'Confluence juste en amont, avec un affluent qui pèse dans le débit.',
+      constat: (num(t.confluence_m) !== null
+        ? 'Confluence à ' + Math.round(t.confluence_m) + ' m en amont'
+        : 'Confluence juste en amont') + ', avec un affluent qui pèse dans le débit.',
       consequence: 'Deux courants qui se rencontrent créent une turbulence, puis un ralentissement juste en aval.',
       geste: 'Rive du côté de l’affluent, dix à cinquante mètres en aval du point de rencontre.' });
   }
@@ -872,6 +874,7 @@ function distiller(geojson, nomFichier) {
         pente: p.pente_locale, pente_amont: p.pente_amont, sinuosite: p.sinuosite,
         rayon: p.rayon_courbure_m, altitude: p.altitude_m, nature: p.nature_du_lit,
         stagnant: !!p.lit_stagnant, acces: p.acces_m, acces_voie: p.acces_voie,
+        confluence_m: p.confluence_m,
         indice_amont: p.indice_amont, indice_detail: p.indice_amont_detail, indice_km: p.indice_amont_km,
         arsenic_station: p.anomalie_station, arsenic_km: p.anomalie_km,
         s: s,

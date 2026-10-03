@@ -71,11 +71,18 @@ def _arrondir(coords) -> list[list[float]]:
     return [[round(float(c[0]), 5), round(float(c[1]), 5)] for c in coords]
 
 
-def _troncon(props: dict[str, Any], scores: dict[str, float | None], pts) -> dict[str, Any]:
+def _troncon(identifiant: int, props: dict[str, Any], scores: dict[str, float | None],
+             pts) -> dict[str, Any]:
     """Ce que le terrain lit d'un troncon. Les cles sont courtes mais lisibles :
-    le fichier doit rester ouvrable a la main."""
+    le fichier doit rester ouvrable a la main.
+
+    L'identifiant est renumerote : chaque analyse numerote ses troncons a partir
+    de zero, et deux fenetres fusionnees auraient donc des doublons d'identifiant.
+    Un releve cite l'identifiant DU FICHIER EMPORTE, qu'il faut donc conserver
+    avec les releves.
+    """
     return {
-        "id": props.get("id"),
+        "id": identifiant,
         "nom": props.get("nom"),
         "score": props.get("score"),
         "piegeage": props.get("piegeage"),
@@ -92,6 +99,7 @@ def _troncon(props: dict[str, Any], scores: dict[str, float | None], pts) -> dic
         "stagnant": bool(props.get("lit_stagnant")),
         "acces": props.get("acces_m"),
         "acces_voie": props.get("acces_voie"),
+        "confluence_m": props.get("confluence_m"),    # absent des analyses anterieures
         "indice_amont": props.get("indice_amont"),
         "indice_detail": props.get("indice_amont_detail"),
         "indice_km": props.get("indice_amont_km"),
@@ -191,7 +199,7 @@ def emporter(entrees, nom: str, sortie: str | Path | None = None,
                 if dedoublonneur.est_doublon(props.get("nom"), milieu[0], milieu[1]):
                     doublons += 1
                     continue
-                troncons.append(_troncon(props, scores, pts))
+                troncons.append(_troncon(len(troncons), props, scores, pts))
 
     if not troncons:
         raise ValueError("aucun troncon exploitable dans les analyses fournies.")

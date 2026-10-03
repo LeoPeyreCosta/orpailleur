@@ -248,6 +248,66 @@ app.delete('/api/jeux/:nom', (req, res) => {
   res.json({ supprime: nom });
 });
 
+/* Emporter une analyse sur le telephone.
+ *
+ * Fabrique, par « orp emporter », le fichier leger que l'application de
+ * terrain charge, et le depose dans front/terrain/zones/ d'ou il se telecharge
+ * (le dossier est ignore par git : il ne part jamais avec le site publie).
+ *
+ * Les noms de jeux passent par cheminDeJeu, comme pour la suppression. Le nom
+ * de zone, libre, n'atteint que l'argument --nom par spawn, jamais un shell ;
+ * le nom du FICHIER en est derive ici, en caracteres surs.
+ */
+const DOSSIER_ZONES = path.join(RACINE_FRONT, 'terrain', 'zones');
+
+function nomDeFichierZone(nom) {
+  const simple = nom.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return (simple || 'zone') + '.json';
+}
+
+app.post('/api/emporter', (req, res) => {
+  const { jeux, nom } = req.body || {};
+  if (!Array.isArray(jeux) || !jeux.length || jeux.length > 12) {
+    return res.status(400).json({ erreur: 'choisissez une a douze analyses' });
+  }
+  const chemins = jeux.map((j) => (typeof j === 'string' ? cheminDeJeu(j) : null));
+  if (chemins.some((c) => !c)) return res.status(400).json({ erreur: 'nom de jeu invalide' });
+  if (chemins.some((c) => !fs.existsSync(c))) return res.status(404).json({ erreur: 'analyse introuvable' });
+
+  const nomZone = typeof nom === 'string' ? nom.trim().slice(0, 60) : '';
+  if (!nomZone || /[\u0000-\u001f]/.test(nomZone)) {
+    return res.status(400).json({ erreur: 'donnez un nom a la zone' });
+  }
+  const fichier = nomDeFichierZone(nomZone);
+  const sortie = path.join(DOSSIER_ZONES, fichier);
+  fs.mkdirSync(DOSSIER_ZONES, { recursive: true });
+
+  const args = ['-m', 'orpailleur.cli', 'emporter', '--nom', nomZone, '--sortie', sortie];
+  for (const chemin of chemins) args.push('--entree', chemin);
+
+  let journal = '';
+  const proc = spawn(interpreteurPython(), args, {
+    cwd: RACINE_PROJET,
+    env: { ...process.env, PYTHONUNBUFFERED: '1' },
+  });
+  proc.stdout.on('data', (d) => { journal += d.toString(); });
+  proc.stderr.on('data', (d) => { journal += d.toString(); });
+  proc.on('error', (erreur) => {
+    if (!res.headersSent) res.status(500).json({ erreur: `interpreteur Python introuvable : ${erreur.message}` });
+  });
+  proc.on('close', (code) => {
+    if (res.headersSent) return;
+    if (code !== 0) {
+      const lignes = journal.trim().split('\n');
+      return res.status(500).json({ erreur: lignes[lignes.length - 1] || `code de sortie ${code}`, journal });
+    }
+    let octets = null;
+    try { octets = fs.statSync(sortie).size; } catch (erreur) { /* le resume s'en passe */ }
+    res.json({ fichier, url: `terrain/zones/${fichier}`, octets, journal: journal.trim() });
+  });
+});
+
 app.get('/api/sante', (req, res) => res.json({
   statut: 'ok', python: interpreteurPython(), donnees: DOSSIER_DONNEES,
 }));

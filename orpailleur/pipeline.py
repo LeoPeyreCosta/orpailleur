@@ -795,8 +795,12 @@ def _score_segment(seg, network, chains, profiles, accumulation, confluences,
     entries = confluences.get(seg.chain_id, [])
     upstream_conf = [(mid - pos, ratio, aurifere)
                      for pos, ratio, aurifere in entries if pos <= mid]
+    # Distance a la confluence retenue, exportee telle quelle : sur le terrain,
+    # « confluence a 120 m en amont » se verifie a l'oeil, pas une note de 0,3.
+    confluence_m = None
     if upstream_conf:
         distance, ratio, aurifere = min(upstream_conf, key=lambda t: t[0])
+        confluence_m = round(distance)
         scores["confluence"] = criteria.confluence_score(
             distance, ratio, float(decay.get("confluence_m", 400)), aurifere)
     else:
@@ -879,6 +883,7 @@ def _score_segment(seg, network, chains, profiles, accumulation, confluences,
         "acces_m": distance_acces,
         "acces_voie": voie_acces,
         "altitude_m": None if profile is None else _round_opt(profile.elevation_at(mid)),
+        "confluence_m": confluence_m,
     }
 
 

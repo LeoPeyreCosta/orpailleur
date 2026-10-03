@@ -51,6 +51,7 @@ def segments_to_features(segments, projected_crs: str, geographic_crs: str = "EP
             "lit_stagnant": bool(metrics.get("lit_stagnant")),
             "acces_m": metrics.get("acces_m"),
             "acces_voie": metrics.get("acces_voie"),
+            "confluence_m": metrics.get("confluence_m"),
             "piegeage": metrics.get("piegeage"),
             "disponibilite": metrics.get("disponibilite"),
             "altitude_m": metrics.get("altitude_m"),

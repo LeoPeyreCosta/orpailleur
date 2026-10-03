@@ -688,16 +688,21 @@ def cas_emporter():
 
     attendus = {"id", "nom", "score", "piegeage", "disponibilite", "intrados", "largeur",
                 "largeur_vallee", "pente", "pente_amont", "sinuosite", "rayon", "altitude",
-                "nature", "stagnant", "acces", "acces_voie", "indice_amont", "indice_detail",
-                "indice_km", "arsenic_station", "arsenic_km", "s", "pts"}
+                "nature", "stagnant", "acces", "acces_voie", "confluence_m", "indice_amont",
+                "indice_detail", "indice_km", "arsenic_station", "arsenic_km", "s", "pts"}
     verifier(all(set(t) == attendus for t in zone["troncons"]),
              "chaque troncon porte exactement les champs que l'application lit")
-    verifier(not any(t["id"] in (100, 101, 102) for t in zone["troncons"]),
-             "les trois troncons de B qui recouvrent A sont ceux ecartes")
-    quatrieme_b = next(t for t in zone["troncons"] if t["id"] == 103)
+    # L'altitude vaut 140 - index d'origine : elle dit de quelle fenetre vient
+    # chaque troncon, puisque les identifiants sont renumerotes a la fusion.
+    altitudes = sorted(t["altitude"] for t in zone["troncons"])
+    verifier(altitudes == [-60.0, 36.0, 37.0] + [float(v) for v in range(134, 141)],
+             "les trois troncons de B qui recouvrent A sont ceux ecartes, A est entier")
+    verifier([t["id"] for t in zone["troncons"]] == list(range(10)),
+             "les identifiants sont renumerotes sans trou : chaque analyse repart de zero")
+    quatrieme_b = next(t for t in zone["troncons"] if t["altitude"] == 37.0)
     verifier(quatrieme_b["s"]["anomalie_geochimique"] is None and quatrieme_b["s"]["confluence"] == 0.0,
              "un critere absent reste `null` dans le fichier emporte, un critere nul reste 0.0")
-    premier_a = next(t for t in zone["troncons"] if t["id"] == 0)
+    premier_a = next(t for t in zone["troncons"] if t["altitude"] == 140.0)
     verifier(premier_a["largeur"] == 12.0 and premier_a["pente"] == 0.004
              and premier_a["altitude"] == 140.0 and premier_a["acces_voie"] == "chemin",
              "les faits du troncon (largeur, pente, altitude, acces) sont recopies")
