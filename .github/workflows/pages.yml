@@ -5,10 +5,13 @@
 # (front/terrain/zones/, ignore par git) et les releves (dans le telephone)
 # n'y transitent jamais.
 #
-# Si le premier passage echoue sur « configure-pages » : Reglages du depot ->
-# Pages -> Source : « GitHub Actions », puis relancer ce workflow. Un depot
-# prive n'a droit a Pages qu'avec un compte GitHub Pro (ou en passant le depot
-# en public) : voir le README, section « Emporter ».
+# Pages s'active UNE FOIS, a la main : le jeton du workflow n'a pas le droit de
+# creer le site (« Resource not accessible by integration »). Reglages du depot
+#   1. Pages -> Build and deployment -> Source : « GitHub Actions » ;
+#   2. Environments -> github-pages -> Deployment branches and tags : ajouter
+#      la branche de travail, faute de quoi seul master peut deployer.
+# Puis relancer ce workflow (Actions -> Run workflow). Un depot prive n'a droit
+# a Pages qu'avec un compte GitHub Pro : voir le README, « Heberger ».
 name: Publier l'application de terrain
 
 on:
@@ -36,10 +39,8 @@ jobs:
       url: ${{ steps.deploiement.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: Activer Pages (source GitHub Actions)
+      - name: Verifier que Pages est active
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
       - name: Empaqueter front/terrain
         uses: actions/upload-pages-artifact@v3
         with:

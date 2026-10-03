@@ -71,19 +71,28 @@ sur GitHub Pages à chaque poussée — jamais les zones ni les relevés, qui
 restent sur l'ordinateur et dans le téléphone. L'adresse est alors
 `https://zapatox.github.io/BQ/`.
 
-Deux conditions, vérifiables dans les réglages du dépôt :
+Trois conditions, dans les réglages du dépôt. Le workflow ne peut pas les
+remplir lui-même : son jeton n'a pas le droit de créer le site Pages.
 
-- **Pages → Source : « GitHub Actions »**. Le workflow tente de l'activer
-  lui-même ; si son premier passage échoue à l'étape *configure-pages*, cocher
-  cette source puis relancer le workflow (onglet *Actions* → *Run workflow*).
+- **Pages → Build and deployment → Source : « GitHub Actions ».** Sans elle,
+  le workflow échoue à l'étape *configure-pages* sur « Resource not accessible
+  by integration ».
+- **Environments → github-pages → Deployment branches and tags** : ajouter la
+  branche de travail. Par défaut, seule la branche principale (`master`) peut
+  déployer ; sans cette règle, l'étape *deploy-pages* refuse la branche.
+  Fusionner la branche dans `master` dispense de cette règle.
 - **Un dépôt privé n'a droit à Pages qu'avec un compte GitHub Pro.** Avec un
   compte gratuit, deux issues : passer le dépôt en public (*Settings → General
   → Danger Zone → Change visibility* ; il ne contient que du code et des
   sources ouvertes, les analyses et les zones sont ignorées par git), ou
   publier `front/terrain/` dans un second dépôt public dédié.
 
-Sans hébergement, l'application reste utilisable en mode manuel (« Je ne capte
-pas ») depuis n'importe quel serveur local, mais sans GPS.
+Les réglages faits, relancer le workflow : onglet *Actions* → « Publier
+l'application de terrain » → *Run workflow*.
+
+Sans hébergement https, l'application s'ouvre depuis un serveur local en mode
+manuel (« Je ne capte pas »), mais sans GPS et **sans hors-ligne** : les
+navigateurs réservent aussi le service worker aux pages https.
 
 ---
 
