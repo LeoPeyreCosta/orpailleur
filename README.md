@@ -66,33 +66,28 @@ paragraphe *Ce que la validation établit*, plus bas.
 
 Le GPS d'un téléphone n'est donné qu'aux pages **https** : depuis
 `http://192.168.x.x:8080`, la position est refusée sans même demander. Le
-workflow `.github/workflows/pages.yml` publie le seul dossier `front/terrain/`
-sur GitHub Pages à chaque poussée — jamais les zones ni les relevés, qui
-restent sur l'ordinateur et dans le téléphone. L'adresse est alors
-`https://zapatox.github.io/BQ/`.
+service worker, qui permet d'ouvrir l'application sans réseau, exige le même
+contexte. L'application est donc publiée par **GitHub Pages**, à l'adresse
+`https://zapatox.github.io/BQ/`, qui renvoie à `front/terrain/`.
 
-Trois conditions, dans les réglages du dépôt. Le workflow ne peut pas les
-remplir lui-même : son jeton n'a pas le droit de créer le site Pages.
+Le réglage, fait une fois dans *Settings → Pages* :
 
-- **Pages → Build and deployment → Source : « GitHub Actions ».** Sans elle,
-  le workflow échoue à l'étape *configure-pages* sur « Resource not accessible
-  by integration ».
-- **Environments → github-pages → Deployment branches and tags** : ajouter la
-  branche de travail. Par défaut, seule la branche principale (`master`) peut
-  déployer ; sans cette règle, l'étape *deploy-pages* refuse la branche.
-  Fusionner la branche dans `master` dispense de cette règle.
-- **Un dépôt privé n'a droit à Pages qu'avec un compte GitHub Pro.** Avec un
-  compte gratuit, deux issues : passer le dépôt en public (*Settings → General
-  → Danger Zone → Change visibility* ; il ne contient que du code et des
-  sources ouvertes, les analyses et les zones sont ignorées par git), ou
-  publier `front/terrain/` dans un second dépôt public dédié.
+- **Source : « Deploy from a branch »**, branche `claude/friendly-archimedes-j8cr1w`,
+  dossier `/ (root)`. Chaque poussée sur cette branche republie le site en une
+  minute environ.
+- **Quand la branche sera fusionnée dans `master`**, choisir `master` à la
+  place. Sinon, la suppression de la branche de travail éteindrait le site.
+- **Le dépôt doit rester public** : avec un compte gratuit, Pages n'existe pas
+  pour un dépôt privé.
 
-Les réglages faits, relancer le workflow : onglet *Actions* → « Publier
-l'application de terrain » → *Run workflow*.
+Pages publie le dépôt **tel quel**. Rien de privé n'y entre : les analyses
+(`front/data/**/*.geojson`) et les zones emportées (`front/terrain/zones/`) sont
+ignorées par git, et les relevés ne quittent pas le téléphone. Le fichier
+`index.html` à la racine ne sert qu'à cela : renvoyer l'adresse courte vers
+l'application.
 
 Sans hébergement https, l'application s'ouvre depuis un serveur local en mode
-manuel (« Je ne capte pas »), mais sans GPS et **sans hors-ligne** : les
-navigateurs réservent aussi le service worker aux pages https.
+manuel (« Je ne capte pas »), mais sans GPS et **sans hors-ligne**.
 
 ---
 
@@ -597,7 +592,7 @@ orpailleur/
   cli.py        ligne de commande
 config/         configuration, signatures lithologiques, témoins d'orpaillage
 front/          carte Leaflet de préparation (Leaflet servi en local)
-front/terrain/  application de terrain, publiée seule sur GitHub Pages
+front/terrain/  application de terrain, publiée par GitHub Pages
 server/         serveur Express : fichiers statiques, analyses, emporter
 tests/          non-régression et banc d'essai synthétique hors ligne
 docs/           hypothèses pré-inscrites et leurs verdicts
