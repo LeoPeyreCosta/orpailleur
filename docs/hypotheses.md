@@ -428,3 +428,26 @@ un biais de recrutement.** Le journal s'arrête ici pour cette voie.
 ### Essais dépensés
 
 18. Seuil applicable : 0,05 / 18 ≈ 0,0028.
+
+---
+
+## Clôture : ce que le verdict a changé dans l'outil
+
+Le verdict de H3 a décidé de la forme du produit de terrain. Puisqu'à
+l'intérieur d'une rivière aurifère le score ne classe pas mieux que la pente
+seule, afficher « 0,71 » debout dans l'eau donnerait une précision qu'il n'a
+pas. L'application de terrain (`front/terrain/`) ne montre donc plus un score
+mais :
+
+- le **rang** du tronçon parmi ceux de sa rivière et à moins de 2 km — une
+  lecture relative, qui est tout ce que la validation autorise à cette échelle ;
+- ce que chaque critère **encode**, dit en clair et vérifiable à l'œil : la
+  pente comparée à l'équilibre du lit porte l'étiquette « signal le plus
+  fiable », les mécanismes de piégeage « à vérifier sur place », la source
+  amont et l'arsenic « contexte : quelle rivière, pas où » ;
+- un **protocole** fixe (trois bâtées jusqu'au bedrock) dont les issues sont
+  les boutons du collecteur.
+
+Chaque relevé fige le score, le rang, la version du code et la façon dont la
+position a été obtenue. Ce sont ces relevés — avec leurs négatifs — qui
+rouvriront ce journal, à l'échelle des 200 m que rien n'a encore testée.

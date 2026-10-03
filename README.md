@@ -14,6 +14,79 @@ physique du transport sédimentaire est favorable.
 
 ---
 
+## Quatre verbes
+
+```
+PRÉPARER   la veille, sur l'ordinateur     carte web « Lancer l'analyse »  ou  ./orp analyser
+    ↓
+EMPORTER   un fichier léger                ./orp emporter → front/terrain/zones/<nom>.json
+    ↓                                      AirDrop → Fichiers (iPhone) → bloc « Zone » de l'application
+TERRAIN    dans la rivière, hors ligne     lire ce que le terrain dit · tester (3 bâtées) · noter
+    ↓
+VALIDER    au retour                       relevés CSV · ./orp reponderer · ./orp valider-terrain
+```
+
+La carte de bureau sert à **préparer** : choisir une emprise, lancer l'analyse,
+comparer les photos aériennes de 1950 et d'aujourd'hui. L'application de
+terrain (`front/terrain/`) est **le produit** : une page autonome, hors ligne,
+qui ne calcule rien et n'appelle aucun serveur. Elle ne montre pas un score
+mais ce que chaque critère **encode**, dit en clair et vérifiable à l'œil — où
+la rivière perd son énergie, donc où les lourds s'arrêtent, donc où creuser —
+et le **rang** du tronçon parmi ceux de sa rivière. Le pourquoi est au
+paragraphe *Ce que la validation établit*, plus bas.
+
+### La veille au soir, en dix minutes
+
+1. **Préparer.** Si l'emprise a déjà été analysée, rien à faire : les fichiers
+   sont dans `front/data/` (les fenêtres de `valider-terrain` dans
+   `front/data/terrain/`). Sinon, carte de bureau → « Aller à un lieu » →
+   tracer le rectangle → « Lancer l'analyse » (cinq à dix minutes).
+2. **Emporter.** Une analyse, ou plusieurs fenêtres voisines fusionnées :
+   ```bash
+   ./orp emporter --entree front/data/terrain/terrain-02.geojson \
+                  --entree front/data/terrain/terrain-03.geojson \
+                  --nom "Gardons"
+   ```
+   Le fichier `front/terrain/zones/gardons.json` est écrit, avec le compte de
+   tronçons et le poids avant/après. Les tronçons en double entre deux fenêtres
+   sont fusionnés ; un affluent qui croise la rivière ne l'est pas. Depuis la
+   carte de bureau, le bouton **Emporter sur le téléphone** fait la même chose
+   pour l'analyse affichée.
+3. **Envoyer.** AirDrop du `.json` vers l'iPhone → « Enregistrer dans
+   Fichiers ».
+4. **Charger.** Ouvrir l'application à son adresse publiée (voir *Héberger*
+   ci-dessous), l'ajouter à l'écran d'accueil, bloc « Zone » → choisir le
+   fichier. Il est conservé hors ligne dans l'appareil (IndexedDB), les relevés
+   aussi.
+5. **Répéter sur le canapé.** « Je ne capte pas : choisir le tronçon » → la
+   rivière → un tronçon → lire les déductions et les candidats. Si ça marche
+   là, ça marchera dans la rivière.
+
+### Héberger l'application (une fois)
+
+Le GPS d'un téléphone n'est donné qu'aux pages **https** : depuis
+`http://192.168.x.x:8080`, la position est refusée sans même demander. Le
+workflow `.github/workflows/pages.yml` publie le seul dossier `front/terrain/`
+sur GitHub Pages à chaque poussée — jamais les zones ni les relevés, qui
+restent sur l'ordinateur et dans le téléphone. L'adresse est alors
+`https://zapatox.github.io/BQ/`.
+
+Deux conditions, vérifiables dans les réglages du dépôt :
+
+- **Pages → Source : « GitHub Actions »**. Le workflow tente de l'activer
+  lui-même ; si son premier passage échoue à l'étape *configure-pages*, cocher
+  cette source puis relancer le workflow (onglet *Actions* → *Run workflow*).
+- **Un dépôt privé n'a droit à Pages qu'avec un compte GitHub Pro.** Avec un
+  compte gratuit, deux issues : passer le dépôt en public (*Settings → General
+  → Danger Zone → Change visibility* ; il ne contient que du code et des
+  sources ouvertes, les analyses et les zones sont ignorées par git), ou
+  publier `front/terrain/` dans un second dépôt public dédié.
+
+Sans hébergement, l'application reste utilisable en mode manuel (« Je ne capte
+pas ») depuis n'importe quel serveur local, mais sans GPS.
+
+---
+
 ## Ce que fait l'outil
 
 1. **Récupère** le réseau hydrographique (BD TOPO de l'IGN, repli OpenStreetMap).
@@ -23,7 +96,7 @@ physique du transport sédimentaire est favorable.
    contributeur dominant, puis les découpe en tronçons analysables.
 4. **Calcule un profil en long** par brin, corrigé du bruit du MNT et des
    contre-pentes aberrantes.
-5. **Note neuf critères** indépendants, chacun dans `[0, 1]`.
+5. **Note onze critères** indépendants, chacun dans `[0, 1]`.
 6. **Agrège** en un score pondéré, et **exporte** un GeoJSON que la carte web
    affiche, filtre et re-pondère en direct.
 
@@ -322,34 +395,51 @@ Deux raisons, et aucune n'est un défaut du modèle :
 Ce jeu de témoins a donc dit tout ce qu'il pouvait dire. Continuer à régler les
 poids dessus reviendrait à ajuster du bruit et un biais de recrutement.
 
-### Sur le terrain, depuis le téléphone
+### Sur le terrain : l'application de déduction
 
-`front/terrain/` est un carnet de terrain : une page autonome, sans dépendance
-ni appel serveur, qui donne la position GPS, le tronçon sur lequel on se trouve
-et son score — et surtout qui **enregistre ce qu'on y a trouvé**.
+`front/terrain/` est une page autonome — aucune dépendance, aucun appel
+serveur, un service worker pour s'ouvrir sans réseau. Elle enchaîne, dans
+l'ordre du geste :
 
-C'est un collecteur avant d'être un oracle, et l'ordre compte : à l'échelle du
-tronçon, le modèle s'est révélé **indiscernable de la seule pente locale** (voir
-plus bas). La page le dit à chaque consultation.
+1. **Où je suis** — GPS, ou tronçon choisi à la main quand la gorge coupe le
+   signal (liste de l'amont vers l'aval, ou toucher du plan). Les faits en
+   clair : largeur du lit, pente **et sa part de la pente d'équilibre du lit**,
+   vallée (gorge, équilibrée, plaine), altitude, nature, accès. Le **rang** du
+   tronçon parmi ceux de sa rivière et à moins de 2 km. Le score n'apparaît
+   que dans un repli « détails ».
+2. **Ce que le terrain dit ici** — chaque critère du modèle traduit en
+   *constat → conséquence → geste*, aux seuils du modèle. La pente rapportée à
+   l'équilibre porte l'étiquette « signal le plus fiable (31 cours d'eau) » ;
+   les mécanismes de piégeage (intrados, rupture de pente, chute de puissance,
+   élargissement, confluence, encaissement, alluvions sur socle) « à vérifier
+   sur place » ; la source amont et l'arsenic « contexte : quelle rivière, pas
+   où ». Un lit stagnant ou un bief mort passe en rouge, en tête : *ne pas
+   insister*.
+3. **Où poser la batée** — le geste prioritaire, une check-list des pièges
+   visibles (bedrock et fissures en travers, tête de barre, ombre des blocs,
+   argile = faux bedrock, sable noir, pavage) et le **protocole** : trois
+   bâtées au meilleur point, creusées jusqu'au bedrock ou à l'argile ; deux
+   avec des couleurs → *bon* ; une → une quatrième puis décider ; aucune →
+   *rien*, candidat suivant.
+4. **Prochains candidats** — les cinq meilleurs tronçons à moins de 2 km, avec
+   distance, cap, amont/aval et raison. Toucher = lire sans y être.
+5. **Plan** — tronçons touchables, courant surligné, candidats numérotés.
+6. **Noter** — une barre fixe en bas : *rien*, *paillettes*, *bon*, puis le
+   nombre de bâtées, le piège testé, une note. Chaque relevé fige position et
+   précision (ou « manuelle »), tronçon, **rang**, score, **version du code**
+   et zone, pour rester interprétable quand le modèle aura changé.
 
 Ce qui manque au projet, ce sont des positions précises avec un résultat, et
 **autant de négatifs que de positifs sur la même rivière** : sans endroits où
 l'on a lavé sans rien trouver, le piégeage ne peut être ni validé ni calibré.
 Personne ne publie ces négatifs — les guides ne recensent que les bons coins.
 
-L'export CSV fige le score **et la version du code** qui l'a prédit, pour qu'un
-relevé reste interprétable quand le modèle aura changé.
-
-Deux contraintes d'usage :
-
-- **HTTPS obligatoire.** Les navigateurs réservent la géolocalisation aux pages
-  sécurisées. Depuis `http://192.168.x.x:8080` sur le réseau local, la position
-  est refusée sans même demander. Publier `front/` sur GitHub Pages règle le
-  problème une fois pour toutes, et gratuitement.
-- **Hors ligne.** Un service worker met la page en cache : une fois ouverte,
-  elle fonctionne sans réseau, ce qui est la situation normale dans les gorges.
-  Charger la zone (`front/data/*.geojson`) une fois suffit, elle reste en cache
-  sur l'appareil.
+La zone chargée vient de `./orp emporter` (format `orpailleur-terrain/2`,
+tronçons, faits, sous-scores, géométrie au mètre) ou, à défaut, d'un export
+complet de `./orp analyser`. Elle vit dans IndexedDB : le stockage local
+plafonne vers cinq mégaoctets sur iPhone, et deux fenêtres des Gardons en font
+déjà plus. Hébergement et conditions : voir *Quatre verbes* en tête de ce
+fichier.
 
 ### En ligne de commande
 
@@ -453,7 +543,7 @@ Sans réseau, un jeu de démonstration synthétique permet de découvrir la cart
 
 - **Fonds IGN** : plan, orthophoto actuelle, et surtout les couches
   historiques — **photos aériennes 1950-1965**, **carte d'état-major
-  (1820-1866)**, **Cassini**.
+  (1820-1866)**.
 - **Comparateur temporel** : une poignée verticale glissante superpose deux
   époques. C'est le meilleur outil de reconnaissance à distance : les
   paléo-chenaux, bras morts et anciens chantiers d'orpaillage sont souvent
@@ -493,11 +583,15 @@ orpailleur/
   geom/         graphe du réseau, chaînage, segmentation, morphométrie, profils
   scoring/      critères élémentaires et agrégation pondérée
   pipeline.py   orchestration complète
+  export.py     GeoJSON et rapport ; emporter.py : le fichier léger du téléphone
+  rejeu.py      rejouer une pondération sans réseau ; terrain.py, temoins.py : validation
   cli.py        ligne de commande
-config/         configuration et signatures lithologiques
-front/          carte Leaflet (Leaflet servi en local, fonctionne hors ligne)
-server/         serveur Express statique
-tests/          banc d'essai synthétique hors ligne
+config/         configuration, signatures lithologiques, témoins d'orpaillage
+front/          carte Leaflet de préparation (Leaflet servi en local)
+front/terrain/  application de terrain, publiée seule sur GitHub Pages
+server/         serveur Express : fichiers statiques, analyses, emporter
+tests/          non-régression et banc d'essai synthétique hors ligne
+docs/           hypothèses pré-inscrites et leurs verdicts
 ```
 
 ## Limites à connaître
@@ -592,7 +686,7 @@ chaque cas — est dans **[DONNEES.md](DONNEES.md)**. La commande
 ## Sources de données
 
 - **IGN — Géoplateforme** : BD TOPO (hydrographie), RGE ALTI (altimétrie),
-  orthophotos actuelles et historiques, carte d'état-major, Cassini.
+  orthophotos actuelles et historiques, carte d'état-major.
 - **BRGM — geoservices** : lithologie, objets structuraux, et surtout les
   **gîtes minéraux** (`GITES_PT`, `GITES_EMP`) et **anciennes mines**
   (`MINES_PT`, `MINES_EMP`). Ce service tourne sous MapServer et ne sert pas de
