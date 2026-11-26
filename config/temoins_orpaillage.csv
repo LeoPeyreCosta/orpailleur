@@ -46,11 +46,10 @@
 # troncon du cours d'eau NOMME le plus proche. Une precision kilometrique
 # suffit donc, puisque c'est le nom de la riviere qui fait le rattachement.
 #
-# COMPLETE-LE. Tes propres trouvailles valent mieux que tout ce qui suit :
-# elles sont precises, verifiees, et tu sais ce que tu y as reellement
-# ramasse. Ajoute des lignes, corrige les miennes, mets une fiabilite
-# « haute » sur ce que tu as vu de tes yeux. Vingt points changent la
-# validation ; cinquante lui donnent une courbe.
+# A COMPLETER. Une trouvaille personnelle, precise et verifiee, vaut mieux
+# que tout ce qui suit. Ajouter des lignes, corriger celles-ci, et reserver la
+# fiabilite « haute » a ce qui a ete constate sur place. Vingt points changent
+# la validation ; cinquante lui donnent une courbe.
 #
 nom,cours_d_eau,commune,departement,nature,fiabilite,source,lon,lat
 # --- Ariege : le Salat est la seule riviere ou l'orpaillage est autorise ---
