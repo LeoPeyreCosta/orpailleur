@@ -5,8 +5,10 @@ d'essai synthetique ne les avait pas vus, parce qu'il fabriquait des donnees
 trop propres : geometries en deux dimensions, natures toutes identiques,
 largeurs constantes. C'est precisement ce que ces cas corrigent.
 
-Lancement : ./orp  n'expose pas les tests, utiliser
-    .venv/bin/python tests/test_regressions.py
+Lancement : directement, pour le detail de chaque verification,
+    python tests/test_regressions.py
+ou par pytest, qui en fait un test par cas (tests/test_non_regression.py) :
+    python -m pytest
 """
 
 from __future__ import annotations
@@ -15,7 +17,8 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+RACINE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RACINE))
 
 from shapely.geometry import LineString, Point, box, mapping
 
@@ -587,7 +590,7 @@ def cas_rejeu_fidele():
              "un export anterieur reste rejouable : les absents sont retrouves")
 
     # Et le jeu livre doit rester rejouable a l'identique.
-    donnees = json.loads(Path("front/data/demo.geojson").read_text(encoding="utf-8"))
+    donnees = json.loads((RACINE / "front/data/demo.geojson").read_text(encoding="utf-8"))
     prep = rejeu.preparer(donnees)
     verifier(prep["irreproductibles"] == 0 and len(prep["troncons"]) == len(donnees["features"]),
              f"le jeu de demonstration se rejoue entierement ({len(prep['troncons'])} troncons)")
@@ -978,21 +981,26 @@ def cas_fenetres_de_validation():
              "le fichier livre n'a toujours aucune coordonnee ecrite a la main")
 
 
+# Dans l'ordre d'execution. tests/test_non_regression.py les expose a pytest,
+# un test par cas.
+CAS = (cas_geometries_3d, cas_assemblage_resistant, cas_natures_conservees,
+       cas_troncons_fictifs, cas_largeurs, cas_lithologie_non_diluee,
+       cas_contexte_amont, cas_classement_lithologique,
+       cas_largeur_des_plans_deau, cas_geochimie,
+       cas_critere_absent_nest_pas_nul,
+       cas_bassin_reel_plutot_que_demi_disque,
+       cas_temoins_orpaillage, cas_rejeu_fidele,
+       cas_rejeu_de_ponderation, cas_ablation_attribue,
+       cas_controle_accessibilite,
+       cas_modele_contre_variable_brute,
+       cas_fenetres_de_validation)
+
+
 def main() -> int:
     print("=" * 64)
     print("NON-REGRESSION — pannes constatees sur donnees reelles")
     print("=" * 64)
-    for cas in (cas_geometries_3d, cas_assemblage_resistant, cas_natures_conservees,
-                cas_troncons_fictifs, cas_largeurs, cas_lithologie_non_diluee,
-                cas_contexte_amont, cas_classement_lithologique,
-                cas_largeur_des_plans_deau, cas_geochimie,
-                cas_critere_absent_nest_pas_nul,
-                cas_bassin_reel_plutot_que_demi_disque,
-                cas_temoins_orpaillage, cas_rejeu_fidele,
-                cas_rejeu_de_ponderation, cas_ablation_attribue,
-                cas_controle_accessibilite,
-                cas_modele_contre_variable_brute,
-                cas_fenetres_de_validation):
+    for cas in CAS:
         cas()
 
     print("\n" + "=" * 64)
