@@ -1,0 +1,10 @@
+# Fins de ligne : LF partout, sauf les scripts Windows, que cmd.exe lit mal
+# en LF des qu'ils contiennent des etiquettes (goto).
+* text=auto eol=lf
+*.bat text eol=crlf
+
+# Bibliotheques tierces : versionnees telles que publiees.
+front/vendor/** -text
+
+*.png binary
+*.jpg binary
