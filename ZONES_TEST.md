@@ -77,16 +77,8 @@ Les huit meilleurs tronçons de l'emprise actuelle sont sur l'Isle, en aval des
 gîtes des Fouilloux, du Fouillou, des Renardières (faille du Bourneix) et de
 Nouzilléras.
 
-`./orp controler --zone saint-yrieix --zone eure` a été relancé le même jour
-sur cette emprise (tronçons de 300 m, code `8e31b77`) :
-
-| zone | tronçons | score moyen | maximum | cibles | disponibilité |
-|---|---|---|---|---|---|
-| Saint-Yrieix et l'Isle | 1 270 | 0,182 | 0,622 | 225 | 0,568 |
-| Eure (stérile) | 287 | 0,053 | 0,194 | 0 | 0,066 |
-
-Le verdict reste favorable : aucune cible sur la craie, un rapport de 3,4
-entre les scores moyens, et un seuil conseillé de 0,29 pour 0,30 configuré.
+Le contrôle complet relancé sur cette emprise est consigné en fin de document,
+dans [Dernier passage](#dernier-passage--26-novembre-2026).
 
 **Ce que le modèle doit produire.** Une disponibilité élevée partout, puisque
 les sources primaires sont nombreuses et proches. Le classement se joue donc
@@ -156,3 +148,40 @@ donc directement comparables. Le score moyen de l'Eure doit être inférieur
 d'un ordre de grandeur à celui du Salat. Si ce n'est pas le cas, le rapport à
 regarder est celui des deux facteurs — piégeage contre disponibilité — que la
 fiche de chaque tronçon affiche séparément.
+
+## Dernier passage : 26 novembre 2026
+
+`./orp controler`, tronçons de 300 m, code `8e31b77`. Pendant l'analyse du
+Gardon, le service Hub'Eau n'a pas répondu dans le délai de 90 s et le critère
+d'arsenic y est resté inconnu ; la ligne du Gardon vient donc d'un second
+passage, `./orp controler --zone gardon`, le même jour.
+
+| zone | attendu | tronçons | score moyen | maximum | cibles (≥ 0,30) | disponibilité | piégeage |
+|---|---|---|---|---|---|---|---|
+| Salat | riche | 696 | 0,105 | 0,400 | 27 | 0,217 | 0,334 |
+| Saint-Yrieix et l'Isle | riche | 1 270 | 0,183 | 0,622 | 226 | 0,568 | 0,318 |
+| Gardon d'Anduze | moyen | 596 | 0,102 | 0,497 | 14 | 0,150 | 0,389 |
+| Eure | stérile | 287 | 0,053 | 0,194 | 0 | 0,066 | 0,304 |
+
+Verdict du rapport : aucune cible dans l'Eure ; le score moyen des deux zones
+aurifères (0,144) vaut 2,7 fois celui de l'Eure ; seuil conseillé 0,29, pour
+0,30 configuré.
+
+Zone par zone, au regard de ce qui était attendu :
+
+- **Salat** : le cours principal marque — le meilleur tronçon de la zone est
+  sur le Salat (0,400), comme le quatrième. Sa disponibilité reste faible
+  (0,217) : sur l'emprise de contexte, 10 des 97 occurrences du BRGM sont
+  aurifères.
+- **Saint-Yrieix et l'Isle** : disponibilité élevée (0,568), comme attendu ;
+  quatre des cinq meilleures cibles sont sur l'Isle.
+- **Gardon d'Anduze** : les cinq meilleurs tronçons sont sur le Gardon
+  lui-même (« le Gard » dans la BD TOPO), remontés par le critère d'arsenic :
+  sans lui, au premier passage, le maximum de la zone était de 0,328. Le
+  rapport ne mesure pas directement le contraste entre gorges et élargissements
+  attendu sur cette zone.
+- **Comparaison** : l'attente écrite ci-dessus, un score moyen de l'Eure
+  inférieur d'un ordre de grandeur à celui du Salat, n'est **pas** atteinte :
+  le rapport n'est que de 2,0 (0,053 contre 0,105). La séparation tient au
+  maximum (0,194 contre 0,400) et aux cibles (aucune contre 27), pas à la
+  moyenne.
