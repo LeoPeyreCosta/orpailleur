@@ -6,9 +6,10 @@ import json
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
+import numpy as np
+import shapely
 from pyproj import Transformer
 from shapely.geometry import LineString, mapping, shape
-from shapely.ops import transform as shapely_transform
 
 _TRANSFORMERS: dict[tuple[str, str], Transformer] = {}
 
@@ -36,14 +37,20 @@ def force_2d(geom):
     """
     if geom is None or geom.is_empty or not geom.has_z:
         return geom
-    return shapely_transform(lambda x, y, z=None: (x, y), geom)
+    return shapely.force_2d(geom)
 
 
 def reproject(geom, src: str, dst: str):
     """Reprojette, et ramene systematiquement la geometrie en deux dimensions."""
     if src == dst:
         return force_2d(geom)
-    return force_2d(shapely_transform(transformer(src, dst).transform, geom))
+    tr = transformer(src, dst)
+    # Transformation vectorisee : pyproj recoit toutes les coordonnees d'un
+    # coup, au lieu d'un appel Python par sommet (shapely.ops.transform,
+    # deprecie depuis shapely 2.1). include_z=False rend une geometrie 2D.
+    return shapely.transform(
+        geom, lambda xy: np.column_stack(tr.transform(xy[:, 0], xy[:, 1])),
+        include_z=False)
 
 
 def bbox_to(bbox: Sequence[float], src: str, dst: str) -> tuple[float, float, float, float]:
