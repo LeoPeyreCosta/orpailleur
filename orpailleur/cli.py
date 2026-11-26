@@ -62,7 +62,7 @@ def build_parser() -> argparse.ArgumentParser:
                        help="petite emprise de test")
 
     diag = sub.add_parser("diagnostic",
-                          help="rapport complet des sources, dans un fichier a renvoyer")
+                          help="rapport complet des sources, dans un fichier a joindre a un signalement")
     diag.add_argument("--bbox", default="1.190,45.470,1.215,45.490",
                       metavar="MINLON,MINLAT,MAXLON,MAXLAT",
                       help="emprise de test (defaut : Saint-Yrieix-la-Perche, Limousin aurifere)")
@@ -146,17 +146,6 @@ def build_parser() -> argparse.ArgumentParser:
                      help="retire chaque critere a son tour et mesure ce qu'on y "
                           "perd : quel indice porte le signal ?")
 
-    emp = sub.add_parser(
-        "emporter",
-        help="prepare le fichier leger que l'application de terrain charge sur le telephone")
-    emp.add_argument("--entree", action="append", default=[], metavar="ANALYSE.geojson",
-                     help="analyse a emporter, repetable : les fenetres voisines sont "
-                          "fusionnees et leurs troncons en double ecartes")
-    emp.add_argument("--nom", required=True,
-                     help="nom de la zone tel qu'il s'affichera sur le telephone")
-    emp.add_argument("--sortie", default=None,
-                     help="fichier produit (defaut : front/terrain/zones/<nom>.json)")
-
     sonde = sub.add_parser("sonder",
                            help="explore les couches WFS reellement disponibles et utilisables")
     sonde.add_argument("--sortie", default="sonde.txt", help="fichier de rapport produit")
@@ -188,34 +177,7 @@ def main(argv: list[str] | None = None) -> int:
         return _valider_terrain(cfg, args)
     if args.command == "reponderer":
         return _reponderer(cfg, args)
-    if args.command == "emporter":
-        return _emporter(args)
     return _analyse(cfg, args)
-
-
-def _emporter(args) -> int:
-    from . import emporter
-
-    if not args.entree:
-        print("Indiquez au moins une analyse : --entree front/data/xxx.geojson",
-              file=sys.stderr)
-        return 2
-    manquants = [e for e in args.entree if not Path(e).is_file()]
-    if manquants:
-        print("Analyse introuvable : " + ", ".join(manquants), file=sys.stderr)
-        return 2
-
-    try:
-        bilan = emporter.emporter(args.entree, args.nom, args.sortie)
-    except ValueError as exc:
-        print(f"Rien a emporter : {exc}", file=sys.stderr)
-        return 1
-
-    print(f"Zone « {args.nom} » prete pour le telephone :")
-    print(emporter.resumer(bilan))
-    print("\nEnvoyez ce fichier au telephone (AirDrop -> « Enregistrer dans Fichiers »),")
-    print("puis, dans l'application de terrain, bloc « Zone » -> « Charger un fichier ».")
-    return 0
 
 
 def _controler(cfg: Config, args) -> int:

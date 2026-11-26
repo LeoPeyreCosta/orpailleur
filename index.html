@@ -3,18 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f7f5f0">
-<title>Orpailleur — terrain</title>
+<title>Orpailleur — démonstration</title>
 <!--
-  Page d'accueil du site GitHub Pages, et rien d'autre.
+  Page d'accueil du site de démonstration (GitHub Pages), et rien d'autre.
 
-  Pages publie ce depot tel quel, depuis sa racine ; l'application de terrain
-  vit dans front/terrain/. Cette page y renvoie, pour que l'adresse courte
-  https://zapatox.github.io/BQ/ suffise a la taper sur le telephone.
-
-  La carte de bureau ne passe pas par ici : le serveur Node sert front/.
+  Pages publie ce dépôt tel quel, depuis sa racine ; la carte vit dans front/.
+  Sans le serveur Node, elle s'ouvre sur le jeu de démonstration synthétique
+  et ne propose pas de lancer d'analyse.
 -->
-<meta http-equiv="refresh" content="0; url=front/terrain/">
+<meta http-equiv="refresh" content="0; url=front/">
 <style>
   body { margin: 0; padding: 32px 16px; background: #f7f5f0; color: #14171c;
          font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -22,7 +19,7 @@
 </style>
 </head>
 <body>
-<p>Ouverture de l’application de terrain… <a href="front/terrain/">sinon, touche ici</a>.</p>
-<script>location.replace('front/terrain/');</script>
+<p>Ouverture de la carte… <a href="front/">sinon, cliquer ici</a>.</p>
+<script>location.replace('front/');</script>
 </body>
 </html>

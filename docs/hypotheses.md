@@ -416,10 +416,9 @@ un biais de recrutement.** Le journal s'arrête ici pour cette voie.
 
 ### Ce qui débloquerait la suite, par ordre de valeur
 
-1. **Des relevés de terrain avec leurs négatifs** (carnet `front/terrain/`).
-   Seule route vers l'échelle du tronçon, et seule donnée non confondue :
-   tes négatifs seront sur les mêmes rivières, aux mêmes accès, avec les mêmes
-   pentes que tes positifs.
+1. **Des relevés de terrain avec leurs négatifs.** Seule route vers l'échelle
+   du tronçon, et seule donnée non confondue : des négatifs relevés sur les
+   mêmes rivières, aux mêmes accès, avec les mêmes pentes que les positifs.
 2. **Des zones de contrôle stériles supplémentaires**, pour renforcer la seule
    échelle où le modèle est établi — une seule Eure fonde peu.
 3. **La géologie au 1/50 000**, qui remplacerait le critère `placer_host`
@@ -431,23 +430,23 @@ un biais de recrutement.** Le journal s'arrête ici pour cette voie.
 
 ---
 
-## Clôture : ce que le verdict a changé dans l'outil
+## Clôture : ce que le verdict change dans la lecture du score
 
-Le verdict de H3 a décidé de la forme du produit de terrain. Puisqu'à
-l'intérieur d'une rivière aurifère le score ne classe pas mieux que la pente
-seule, afficher « 0,71 » debout dans l'eau donnerait une précision qu'il n'a
-pas. L'application de terrain (`front/terrain/`) ne montre donc plus un score
-mais :
+Le verdict de H3 fixe la façon de lire le score. Puisqu'à l'intérieur d'une
+rivière aurifère il ne classe pas mieux que la pente seule, afficher « 0,71 »
+au bord de l'eau donnerait une précision qu'il n'a pas. Sur le terrain, la
+seule lecture défendable est :
 
 - le **rang** du tronçon parmi ceux de sa rivière et à moins de 2 km — une
   lecture relative, qui est tout ce que la validation autorise à cette échelle ;
 - ce que chaque critère **encode**, dit en clair et vérifiable à l'œil : la
-  pente comparée à l'équilibre du lit porte l'étiquette « signal le plus
-  fiable », les mécanismes de piégeage « à vérifier sur place », la source
-  amont et l'arsenic « contexte : quelle rivière, pas où » ;
-- un **protocole** fixe (trois bâtées jusqu'au bedrock) dont les issues sont
-  les boutons du collecteur.
+  pente comparée à l'équilibre du lit est le signal le plus fiable, les
+  mécanismes de piégeage sont à vérifier sur place, la source amont et
+  l'arsenic disent quelle rivière, pas où ;
+- un **protocole** fixe (trois bâtées jusqu'au bedrock), pour que chaque
+  relevé soit comparable aux autres.
 
-Chaque relevé fige le score, le rang, la version du code et la façon dont la
-position a été obtenue. Ce sont ces relevés — avec leurs négatifs — qui
-rouvriront ce journal, à l'échelle des 200 m que rien n'a encore testée.
+Un relevé n'est utile que s'il fige le score, le rang, la version du code et
+la façon dont la position a été obtenue. Ce sont de tels relevés — avec leurs
+négatifs — qui rouvriront ce journal, à l'échelle des 200 m que rien n'a
+encore testée.

@@ -31,21 +31,10 @@ data/cache/
 # dumps de controle.txt ont deja ete analyses comme frais alors qu'ils dataient
 # d'une version anterieure du code. Ils se regenerent, ils ne se conservent pas.
 /*.txt
-
-# Deux exceptions : depot prive, aucun secret dedans (URL de services publics,
-# noms de couches, versions), et les pousser est le moyen le plus simple de les
-# transmettre.
-!diagnostic.txt
-!sonde.txt
+!requirements.txt
 
 # Cache de geocodage des temoins : reconstruit a la demande par l'API Adresse.
 config/.temoins_geocodes.json
-
-# Zones emportees sur le telephone (« ./orp emporter »). Ce sont les coins de
-# prospection de l'utilisateur. Le depot est public, et GitHub Pages le publie
-# tel quel comme site web : une zone versionnee serait en ligne pour tous. Le
-# fichier passe par AirDrop, jamais par le depot.
-front/terrain/zones/*.json
 
 # Caches d'outils
 .pytest_cache/

@@ -9,7 +9,6 @@
 
 const ETAT = {
   serveurPresent: false, // api/jeux a repondu : le serveur Node est la
-  derniereZone: null,    // dernier nom de zone emporte, propose a nouveau
   donnees: null,       // FeatureCollection chargee
   criteres: [],        // [{cle, libelle, poids}]
   poids: {},           // ponderation courante
@@ -941,7 +940,11 @@ async function rafraichirListeJeux(selection) {
   } catch (erreur) {
     console.warn('Index des jeux indisponible, repli sur le fichier de démonstration.', erreur);
   }
-  // Repli : la page ouverte sans le serveur Node ne connait que la demo.
+  // Repli : la page ouverte sans le serveur Node (fichier local, ou
+  // demonstration publiee en site statique) ne connait que la demo, et ne
+  // peut pas lancer d'analyse : on le dit au lieu d'offrir un bouton mort.
+  document.getElementById('note-demo').hidden = ETAT.serveurPresent;
+  document.getElementById('tracer-zone').hidden = !ETAT.serveurPresent;
   jeux = jeux.map((j) => (typeof j === 'string' ? { nom: j, mtime: Date.now() } : j));
   if (!jeux.length) jeux = [{ nom: 'demo.geojson', mtime: Date.now() }];
 
@@ -957,48 +960,6 @@ function majBoutonSuppression() {
   // La demonstration est versionnee et sert de repli : elle n'est pas a jeter.
   document.getElementById('supprimer-jeu').hidden =
     !select.value || select.value.startsWith('demo');
-  // Emporter suppose le serveur Node : sans lui (page ouverte en fichier), la
-  // liste ne connait que la demo et le bouton n'aurait rien a appeler.
-  document.getElementById('emporter-jeu').hidden = !select.value || !ETAT.serveurPresent;
-  document.getElementById('resume-emporter').hidden = true;
-}
-
-/* Le fichier leger pour le telephone, fabrique par le serveur (« orp
- * emporter ») a partir de l'analyse affichee. Pour fusionner plusieurs
- * fenetres voisines, la ligne de commande accepte plusieurs --entree. */
-async function emporterJeu() {
-  const select = document.getElementById('jeu-donnees');
-  const nom = select.value;
-  if (!nom) return;
-  const etiquette = select.selectedOptions[0] ? select.selectedOptions[0].textContent.trim() : nom;
-  const nomZone = window.prompt(
-    `Nom de la zone, tel qu'il s'affichera sur le téléphone :\n(analyse « ${etiquette} »)`,
-    ETAT.derniereZone || 'Ma zone');
-  if (nomZone === null || !nomZone.trim()) return;
-  ETAT.derniereZone = nomZone.trim();
-
-  const bouton = document.getElementById('emporter-jeu');
-  const resume = document.getElementById('resume-emporter');
-  bouton.disabled = true;
-  resume.hidden = false;
-  resume.textContent = 'Fabrication du fichier…';
-  try {
-    const reponse = await fetch('api/emporter', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jeux: [nom], nom: nomZone.trim() }),
-    });
-    const corps = await reponse.json().catch(() => ({}));
-    if (!reponse.ok) throw new Error(corps.erreur || `HTTP ${reponse.status}`);
-    const poids = corps.octets != null ? ` (${(corps.octets / 1e6).toFixed(2).replace('.', ',')} Mo)` : '';
-    resume.innerHTML =
-      `<a href="${corps.url}" download="${corps.fichier}"><b>${corps.fichier}</b></a>${poids} — `
-      + 'à envoyer au téléphone (AirDrop → « Enregistrer dans Fichiers »), puis à charger '
-      + 'dans l’application de terrain, bloc « Zone ».';
-  } catch (erreur) {
-    resume.innerHTML = `<span class="erreur">${erreur.message}</span>`;
-  } finally {
-    bouton.disabled = false;
-  }
 }
 
 async function supprimerJeu() {
@@ -1101,10 +1062,11 @@ async function demarrer() {
     chargerJeu(select.value).catch(signalerErreur);
   });
   document.getElementById('supprimer-jeu').addEventListener('click', supprimerJeu);
-  document.getElementById('emporter-jeu').addEventListener('click', emporterJeu);
 
   const premier = await rafraichirListeJeux();
-  await chargerJeu(premier, false).catch(signalerErreur);
+  // Sans serveur, la page n'a que la demonstration a montrer : on la cadre,
+  // sinon le visiteur arrive sur une France vide.
+  await chargerJeu(premier, !ETAT.serveurPresent).catch(signalerErreur);
 }
 
 demarrer();
