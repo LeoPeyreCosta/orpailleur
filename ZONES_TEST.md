@@ -75,8 +75,18 @@ donnent :
 
 Les huit meilleurs tronçons de l'emprise actuelle sont sur l'Isle, en aval des
 gîtes des Fouilloux, du Fouillou, des Renardières (faille du Bourneix) et de
-Nouzilléras. `./orp controler` n'a pas
-encore été relancé sur cette emprise.
+Nouzilléras.
+
+`./orp controler --zone saint-yrieix --zone eure` a été relancé le même jour
+sur cette emprise (tronçons de 300 m, code `8e31b77`) :
+
+| zone | tronçons | score moyen | maximum | cibles | disponibilité |
+|---|---|---|---|---|---|
+| Saint-Yrieix et l'Isle | 1 270 | 0,182 | 0,622 | 225 | 0,568 |
+| Eure (stérile) | 287 | 0,053 | 0,194 | 0 | 0,066 |
+
+Le verdict reste favorable : aucune cible sur la craie, un rapport de 3,4
+entre les scores moyens, et un seuil conseillé de 0,29 pour 0,30 configuré.
 
 **Ce que le modèle doit produire.** Une disponibilité élevée partout, puisque
 les sources primaires sont nombreuses et proches. Le classement se joue donc
