@@ -8,17 +8,16 @@ jobs:
   python:
     name: Python ${{ matrix.python }}
     runs-on: ubuntu-latest
+    # Les images officielles gardent les versions que les machines de GitHub
+    # ne fournissent plus : 3.9 reste visée, c'est le Python livré avec macOS.
+    container: python:${{ matrix.python }}-slim
     strategy:
       fail-fast: false
       matrix:
         python: ["3.9", "3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-          cache: pip
-      - run: pip install -r requirements.txt pytest
+      - run: pip install --no-cache-dir -r requirements.txt pytest
       - run: python -m pytest -v
 
   javascript:
