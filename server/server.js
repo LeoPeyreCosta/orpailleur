@@ -258,7 +258,7 @@ app.listen(PORT, () => {
   console.log(`Orpailleur — carte disponible sur http://localhost:${PORT}`);
   console.log(`Interpreteur Python : ${interpreteurPython()}`);
   if (!fs.existsSync(DOSSIER_DONNEES) || !fs.readdirSync(DOSSIER_DONNEES).some((f) => f.endsWith('.geojson'))) {
-    console.log("Aucun jeu de donnees. Tracez une zone sur la carte, ou lancez :");
-    console.log('  python tests/demo_synthetique.py');
+    console.log('Aucun jeu de donnees. Tracez une zone sur la carte, ou restaurez la');
+    console.log('demonstration versionnee :  git checkout -- front/data/demo.geojson front/data/demo-gites.geojson');
   }
 });

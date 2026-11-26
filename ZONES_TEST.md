@@ -43,17 +43,40 @@ tronçon de Saint-Girons à la confluence avec la Garonne est le mieux document�
 pas seulement sur ses affluents — c'est ici que se vérifie la correction du
 biais d'échelle. La commande `valider` doit y trouver des témoins.
 
-## 2. Saint-Yrieix-la-Perche (Haute-Vienne) — 94 km²
+## 2. Saint-Yrieix-la-Perche et l'Isle (Haute-Vienne, Dordogne) — 190 km²
 
 ```bash
-./orp analyser --bbox 1.14,45.44,1.27,45.52 \
+./orp analyser --bbox 1.04,45.48,1.26,45.58 \
     --sortie front/data/saint-yrieix.geojson --rapport front/data/saint-yrieix.txt
 ```
 
 **Ce qui est connu.** District aurifère majeur du Limousin : Lauriéras, Le
-Bourneix, Cheni, Le Chalard. Ce sont des gisements **filoniens**, pas des
-placers — la région porte surtout des gisements primaires, les placers se
-concentrant sur ses marges périgourdines.
+Bourneix, Cheni, traversé par l'Isle de Jumilhac-le-Grand au Chalard. Ce sont
+des gisements **filoniens**, pas des placers — la région porte surtout des
+gisements primaires, les placers se concentrant sur ses marges périgourdines.
+L'Isle y porte trois des témoins d'orpaillage de
+[`config/temoins_orpaillage.csv`](config/temoins_orpaillage.csv).
+
+**Emprise corrigée le 26 novembre 2026.** L'emprise d'origine,
+`1.14,45.44,1.27,45.52` (94 km²), passait au sud du district : Lauriéras, Le
+Bourneix et Cheni, qu'elle citait, restaient au nord, hors de la fenêtre
+d'analyse. L'emprise actuelle les contient, avec l'Isle et la ville de
+Saint-Yrieix ; c'est aussi celle de la démonstration en ligne. Les mesures
+consignées avant cette date dans [`DONNEES.md`](DONNEES.md) et
+[`docs/hypotheses.md`](docs/hypotheses.md) portent sur l'ancienne emprise.
+
+Analysées le même jour avec `analyser` (tronçons de 200 m), les deux emprises
+donnent :
+
+| emprise | tronçons | score moyen | maximum | disponibilité moyenne |
+|---|---|---|---|---|
+| ancienne, `1.14,45.44,1.27,45.52` | 872 | 0,148 | 0,547 | 0,469 |
+| actuelle, `1.04,45.48,1.26,45.58` | 1 751 | 0,189 | 0,645 | 0,571 |
+
+Les huit meilleurs tronçons de l'emprise actuelle sont sur l'Isle, en aval des
+gîtes des Fouilloux, du Fouillou, des Renardières (faille du Bourneix) et de
+Nouzilléras. `./orp controler` n'a pas
+encore été relancé sur cette emprise.
 
 **Ce que le modèle doit produire.** Une disponibilité élevée partout, puisque
 les sources primaires sont nombreuses et proches. Le classement se joue donc

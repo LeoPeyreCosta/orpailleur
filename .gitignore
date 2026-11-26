@@ -12,8 +12,9 @@ venv/
 build/
 dist/
 
-# Sorties d'analyse : seul le jeu de demonstration est versionne, les analyses
-# reelles sont volumineuses et propres a chaque emprise.
+# Sorties d'analyse : seul le jeu de demonstration est versionne (une analyse
+# reelle d'une petite emprise), les autres sont volumineuses et propres a
+# chaque emprise.
 #
 # Le motif doit traverser les sous-dossiers : « front/data/*.geojson » ne
 # franchit pas une barre oblique, si bien que les trente-quatre fenetres de
@@ -25,6 +26,10 @@ front/data/**/*.geojson
 !front/data/demo-gites.geojson
 front/data/**/*.txt
 data/cache/
+
+# Sortie du banc synthetique : un reseau fictif, regenere a chaque passage, et
+# tenu hors de front/data/ pour ne jamais s'afficher sur un vrai fond de carte.
+tests/sortie/
 
 # Rapports produits A LA RACINE par les commandes : controle.txt, terrain.txt,
 # rejeu.txt, ablation.txt... Un rapport versionne se perime en silence, et deux

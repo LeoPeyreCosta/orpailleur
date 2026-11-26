@@ -68,7 +68,9 @@ métadonnées du fichier, plutôt qu'un nom de fichier horodaté illisible.
 Les analyses se suppriment depuis l'interface ; sans cela, chacune laisserait
 plusieurs mégaoctets pour toujours. Le jeu de démonstration est protégé : il est
 versionné et sert de repli quand le dossier est vide ou que le serveur est
-absent.
+absent. C'est une analyse réelle du district aurifère de Saint-Yrieix-la-Perche
+et de l'Isle (`--bbox 1.04,45.48,1.26,45.58`) ; ses sources et leurs licences
+sont indiquées dans le README.
 
 ### Le millésime des fonds photographiques
 
@@ -104,7 +106,7 @@ sonder` vérifie donc les deux mécanismes sur les capacités WMTS réelles.
 ```bash
 # Analyser une emprise (minlon,minlat,maxlon,maxlat en degrés WGS84)
 ./orp analyser \
-    --bbox 1.14,45.44,1.27,45.52 \
+    --bbox 1.04,45.48,1.26,45.58 \
     --sortie front/data/saint-yrieix.geojson \
     --rapport front/data/saint-yrieix.txt
 ```
@@ -209,7 +211,7 @@ plus proche.
 ```bash
 python -m pytest                               # les 19 cas de non-régression
 python tests/test_regressions.py               # les mêmes, avec le détail de chaque vérification
-python tests/demo_synthetique.py               # chaîne complète hors ligne (~1 min 30)
+python tests/banc_synthetique.py               # chaîne complète hors ligne (~1 min 30)
 ```
 
 `test_regressions.py` rejoue les défaillances survenues sur données réelles.
@@ -217,7 +219,9 @@ Le banc synthétique ne les avait pas vues, parce qu'il fabriquait des données
 trop propres — géométries en deux dimensions, natures toutes identiques,
 largeurs constantes. C'est exactement ce que ces cas couvrent.
 
-`demo_synthetique.py` construit un terrain synthétique (un bief amont raide
+`banc_synthetique.py` construit un terrain synthétique (un bief amont raide
 sur micaschistes à filons de quartz, une rupture de pente, puis un bief aval
-calme et méandriforme sur alluvions), fait tourner toute la chaîne sans réseau
-et régénère le jeu de démonstration de la carte.
+calme et méandriforme sur alluvions) et fait tourner toute la chaîne sans
+réseau. Ce réseau est fictif : sa sortie va dans `tests/sortie/`, ignoré par
+git, et non dans `front/data/`, pour ne jamais s'afficher sur un vrai fond de
+carte où il ne suivrait aucun cours d'eau.

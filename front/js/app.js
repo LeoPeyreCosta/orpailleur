@@ -628,7 +628,7 @@ async function chargerGites(nom) {
     const [lon, lat] = f.geometry.coordinates;
     return L.marker([lat, lon], { icon: iconeGite(f.properties), riseOnHover: true })
       .bindPopup(ficheGite(f.properties), { maxWidth: 320 });
-  }));
+  }), { attribution: 'Gîtes et mines : <a href="https://infoterre.brgm.fr/">BRGM</a>' });
 
   if (document.getElementById('afficher-gites').checked) ETAT.gites.addTo(carte);
 }
@@ -888,6 +888,7 @@ async function chargerJeu(nom, cadrer = true) {
 
   if (ETAT.couche) carte.removeLayer(ETAT.couche);
   ETAT.couche = L.geoJSON(donnees, {
+    attribution: attributionTroncons(donnees),
     style: (f) => styleTroncon(f.properties.score, f.properties.largeur_estimee_m),
     onEachFeature: (f, couche) => {
       couche.bindPopup(() => contenuPopup(f.properties), { maxWidth: 340 });
@@ -914,12 +915,30 @@ async function chargerJeu(nom, cadrer = true) {
   await chargerGites(nom.replace(/\.geojson$/, '-gites.geojson'));
 }
 
+/* Source du reseau affiche, pour le bandeau d'attribution. Les troncons sont
+ * des donnees derivees : il faut dire de quoi. Chacun porte sa provenance
+ * (BD TOPO, ou OpenStreetMap en repli), le RGE ALTI fournit les pentes, et
+ * Hub'Eau l'arsenic des sediments quand une station a servi. */
+function attributionTroncons(donnees) {
+  const props = donnees.features.map((f) => f.properties);
+  const sources = new Set(props.map((p) => p.source_donnees));
+  const bouts = [];
+  if (sources.has('BDTOPO')) bouts.push('BD TOPO® et RGE ALTI® IGN');
+  if (sources.has('OSM')) {
+    bouts.push('&copy; contributeurs <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
+  }
+  if (props.some((p) => p.anomalie_station)) {
+    bouts.push('sédiments <a href="https://hubeau.eaufrance.fr/">Hub\'Eau</a>');
+  }
+  return bouts.length ? `Tronçons : ${bouts.join(', ')}` : '';
+}
+
 /* Un nom de fichier ne dit rien de ce qu'il contient : chaque analyse lancee
  * depuis la carte produit « zone-2026-09-19T14-05-33.geojson », soit une date
  * illisible et aucun lieu. On etiquette donc avec ce que portent les
  * metadonnees -- quand, combien de troncons, combien de cibles. */
 function etiquetteDeJeu(jeu) {
-  if (jeu.nom.startsWith('demo')) return 'Jeu de démonstration';
+  if (jeu.nom.startsWith('demo')) return 'Démonstration · Isle et Saint-Yrieix';
   const quand = new Date(jeu.mtime).toLocaleString('fr-FR',
     { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
     .replace(', ', ' à ').replace(':', 'h');
@@ -984,8 +1003,8 @@ function signalerErreur(erreur) {
   console.error(erreur);
   document.getElementById('resume-donnees').innerHTML =
     `<span class="erreur">${erreur.message}</span><br>Lancez d'abord une analyse
-     (<code>orpailleur analyser --bbox …</code>) ou le jeu de démonstration
-     (<code>python tests/demo_synthetique.py</code>).`;
+     (<code>orpailleur analyser --bbox …</code>), ou restaurez la démonstration
+     versionnée (<code>git checkout -- front/data</code>).`;
 }
 
 /* -------------------------------------------------------------- demarrage -- */

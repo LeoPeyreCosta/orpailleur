@@ -39,11 +39,16 @@ ZONES: list[dict[str, Any]] = [
     },
     {
         "cle": "saint-yrieix",
-        "nom": "Saint-Yrieix-la-Perche (Haute-Vienne)",
-        "bbox": "1.14,45.44,1.27,45.52",
+        "nom": "Saint-Yrieix-la-Perche et l'Isle (Haute-Vienne, Dordogne)",
+        # Jusqu'au 26/11/2026 : 1.14,45.44,1.27,45.52. Cette emprise passait au
+        # sud du district et laissait dehors Laurieras, Le Bourneix et Cheni,
+        # qu'elle citait pourtant. Celle-ci est aussi l'emprise de la
+        # demonstration en ligne.
+        "bbox": "1.04,45.48,1.26,45.58",
         "attendu": "riche",
         "connu": "District aurifere majeur du Limousin : Laurieras, Le Bourneix, "
-                 "Cheni, Le Chalard. Gisements filoniens, non alluvionnaires.",
+                 "Cheni, traverse par l'Isle de Jumilhac-le-Grand au Chalard. "
+                 "Gisements filoniens, non alluvionnaires.",
         "epreuve": "Sources primaires partout, donc disponibilite elevee : le "
                    "classement se joue sur la seule geomorphologie.",
     },

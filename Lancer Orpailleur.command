@@ -71,16 +71,6 @@ if [ ! -d "node_modules/express" ]; then
   echo "  ${VERT}Dependances Node installees.${FIN}"
 fi
 
-# ------------------------------------------------------------- Donnees ----
-
-# Sans aucun jeu de donnees, la carte s'ouvrirait vide : on fabrique la
-# demonstration hors ligne pour qu'il y ait toujours quelque chose a voir.
-if ! ls front/data/*.geojson >/dev/null 2>&1; then
-  echo "  Preparation du jeu de demonstration..."
-  "$VENV/bin/python" tests/demo_synthetique.py >/dev/null 2>&1 \
-    || echo "  ${JAUNE}Jeu de demonstration indisponible (sans consequence).${FIN}"
-fi
-
 # ------------------------------------------------------------- Serveur ----
 
 if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then

@@ -532,8 +532,9 @@ def cas_rejeu_fidele():
     L'export ecrivait 0.0 pour un critere non calculable. Or la moyenne
     ponderee IGNORE ces criteres et se renormalise sur les autres ; ecrit 0.0,
     le critere y entre avec la note la plus basse possible et tire la moyenne
-    vers le bas. Sur le jeu de demonstration, dont l'anomalie geochimique n'est
-    pas calculable faute de station, le score passait de 0,4053 a 0,2511 --
+    vers le bas. Sur l'ancien jeu de demonstration, synthetique, dont
+    l'anomalie geochimique n'etait pas calculable faute de station, le score
+    passait de 0,4053 a 0,2511 --
     trente-huit pour cent trop bas, pour un seuil de cible a 0,30. La carte du
     bureau, qui rejoue la ponderation de la meme facon pour ses curseurs,
     affichait donc des troncons au-dessus du seuil comme n'en etant pas.
@@ -589,7 +590,8 @@ def cas_rejeu_fidele():
     verifier(abs(rejeu.rejouer(ancien, retrouves, poids) - ancien["score"]) < 1e-4,
              "un export anterieur reste rejouable : les absents sont retrouves")
 
-    # Et le jeu livre doit rester rejouable a l'identique.
+    # Et le jeu livre -- une analyse reelle, celle que montre la demonstration
+    # en ligne -- doit rester rejouable a l'identique.
     donnees = json.loads((RACINE / "front/data/demo.geojson").read_text(encoding="utf-8"))
     prep = rejeu.preparer(donnees)
     verifier(prep["irreproductibles"] == 0 and len(prep["troncons"]) == len(donnees["features"]),

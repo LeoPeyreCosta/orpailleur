@@ -48,12 +48,6 @@ if not exist "node_modules\express" (
   echo   Dependances Node installees.
 )
 
-REM Sans jeu de donnees la carte s'ouvrirait vide.
-if not exist "front\data\demo.geojson" (
-  echo   Preparation du jeu de demonstration...
-  .venv\Scripts\python.exe tests\demo_synthetique.py >nul 2>&1
-)
-
 echo.
 echo   Demarrage du serveur sur http://localhost:%PORT%
 echo   Laissez cette fenetre ouverte tant que vous utilisez la carte.

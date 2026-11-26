@@ -1,11 +1,16 @@
 """Banc d'essai hors ligne : terrain synthetique -> pipeline complet -> GeoJSON.
 
-Sert a deux choses : valider la chaine de traitement sans dependre des services
-distants, et fournir un jeu de donnees de demonstration pour la carte.
+Valide la chaine de traitement sans dependre des services distants.
 
 Le terrain reproduit une configuration classiquement aurifere du Limousin :
 un bief amont raide entaillant des micaschistes a filons de quartz, une rupture
 de pente marquee, puis un bief aval calme meandriforme sur alluvions.
+
+Ce reseau est FICTIF. Il a longtemps servi de demonstration a la carte, ou il
+s'affichait par-dessus le vrai fond IGN sans suivre aucun cours d'eau : c'etait
+trompeur. La demonstration est desormais une analyse reelle
+(front/data/demo.geojson), et ce banc ecrit sa sortie a part, dans
+tests/sortie/, hors du dossier que la carte affiche.
 """
 
 from __future__ import annotations
@@ -226,14 +231,14 @@ def run() -> int:
     result = pipeline.run(cfg, bbox)
     segments = result["segments"]
 
-    out = Path(__file__).resolve().parent.parent / "front" / "data" / "demo.geojson"
+    out = Path(__file__).resolve().parent / "sortie" / "synthetique.geojson"
     export.write(out, segments, result["projected_crs"], cfg.weights, bbox=bbox,
                  threshold=float(cfg.get("scoring.target_threshold", 0.55)))
-    export.write_occurrences(out.with_name("demo-gites.geojson"),
+    export.write_occurrences(out.with_name("synthetique-gites.geojson"),
                              result["occurrences"], result["projected_crs"])
 
     ordered = sorted(segments, key=lambda s: -s.metrics["score"])
-    print(f"\n{len(segments)} troncons analyses\n")
+    print(f"\n{len(segments)} troncons analyses, ecrits dans {out}\n")
     print(f"{'#':>3} {'score':>6} {'nom':<24} {'intrados':>13} {'pente':>8} {'critere dominant':<24}")
     print("-" * 88)
     for i, seg in enumerate(ordered[:12], 1):

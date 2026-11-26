@@ -16,8 +16,10 @@ prédit pas de l'or : il classe des tronçons par vraisemblance, pour concentrer
 le temps de terrain là où la physique du transport sédimentaire est favorable.
 
 **[Démonstration en ligne](https://leopeyrecosta.github.io/orpailleur/)** — la
-carte, sur un réseau synthétique. Le calcul d'une vraie zone interroge les
-services de l'IGN et du BRGM et s'exécute en local.
+carte, sur une analyse réelle du district aurifère de Saint-Yrieix-la-Perche
+(Haute-Vienne et Dordogne), traversé par l'Isle entre Jumilhac-le-Grand et Le
+Chalard. Le calcul d'une nouvelle zone interroge les services de l'IGN et du
+BRGM et s'exécute en local.
 
 ![La carte : tronçons colorés par score, classement des cibles, curseurs de pondération](docs/capture-carte.jpg)
 
@@ -117,7 +119,7 @@ En ligne de commande :
 
 ```bash
 ./orp verifier-sources --bbox 1.19,45.45,1.21,45.47      # les services répondent-ils ?
-./orp analyser --bbox 1.14,45.44,1.27,45.52 \
+./orp analyser --bbox 1.04,45.48,1.26,45.58 \
                --sortie front/data/saint-yrieix.geojson   # analyse d'une emprise
 ./orp controler                                           # les quatre zones de contrôle
 ./orp reponderer --ablation                               # quel critère porte le signal ?
@@ -131,7 +133,7 @@ Toutes les commandes et options sont décrites dans
 ```bash
 .venv/bin/pip install pytest
 python -m pytest                     # 19 cas de non-régression, quelques secondes
-python tests/demo_synthetique.py     # chaîne complète hors ligne, sur un terrain synthétique
+python tests/banc_synthetique.py     # chaîne complète hors ligne, sur un terrain synthétique
 ```
 
 Les cas de non-régression rejouent des pannes réellement rencontrées : des
@@ -139,7 +141,8 @@ géométries 3D de la BD TOPO mélangées à du 2D reconstruit, la largeur d'un
 étang prise pour celle du ruisseau, un fleuve jugé sur les six derniers
 kilomètres de son bassin, une mesure d'arsenic au niveau du fond régional qui
 annulait un gîte recensé… Le banc synthétique ne les avait pas vues, parce
-qu'il fabriquait des données trop propres.
+qu'il fabriquait des données trop propres. Son réseau est fictif : sa sortie
+va dans `tests/sortie/`, jamais sur la carte.
 
 ## Organisation du code
 
@@ -199,8 +202,19 @@ La liste complète est à la fin de [`docs/MODELE.md`](docs/MODELE.md).
 - **API Adresse** : géocodage des communes et recherche de lieu.
 - **OpenStreetMap** : repli hydrographique hors couverture BD TOPO.
 
-Le dépôt ne redistribue aucune de ces données : les analyses sont produites en
-local et ignorées par git, et le jeu de démonstration est synthétique.
+Les analyses sont produites en local et ignorées par git, à une exception : le
+jeu de démonstration (`front/data/demo.geojson` et `demo-gites.geojson`),
+produit le 26 novembre 2026 par
+`./orp analyser --bbox 1.04,45.48,1.26,45.58`. Ses tronçons sont dérivés de la
+BD TOPO® V3 (édition du 15 septembre 2026) et du RGE ALTI® de l'IGN, publiés
+sous [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/).
+Ses gîtes et anciennes mines viennent de l'inventaire du BRGM, interrogé sur
+`geoservices.brgm.fr`, dont le service déclare *no conditions apply* pour
+l'accès et l'usage. Le critère d'arsenic repose sur une station de l'API
+Hub'Eau (« L'Isle au Chalard »), dont les
+[conditions générales](https://hubeau.eaufrance.fr/page/conditions-generales)
+placent les données sous Licence Ouverte Etalab. La carte cite ces sources dans
+son bandeau d'attribution.
 
 ## Licence
 
